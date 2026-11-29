@@ -339,6 +339,7 @@ function setCatalog(rows){
     for(const k of [ean,cis]){if(!k)continue;const key=String(k).trim().toLowerCase();const a=S.byCode.get(key);if(a){if(!a.includes(i))a.push(i)}else S.byCode.set(key,[i])}
     r._n=norm(n+" "+cis+" "+(ean||""));
   });
+  (S.alias||store.get("alias",[])||[]).forEach(([k,cis])=>{const i=S.byCislo.get(cis);if(i==null||!k)return;const key=String(k).trim().toLowerCase();const a=S.byCode.get(key);if(a){if(!a.includes(i))a.push(i)}else S.byCode.set(key,[i])});
 }
 async function loadCatalog(){
   const cached=store.get("catalog",null);
@@ -347,7 +348,7 @@ async function loadCatalog(){
     const res=await apiGet({a:"catalog"});
     if(!res.ok){connFail(res);if(res.err&&res.err!=="key")S.catError=res.err;render();return}
     connOk(); newGen(res.gen);
-    setCatalog(res.rows); S.catState=res.rows.length?"ok":"empty"; S.catError=null; S.catAt=res.at||""; S.catLocked=!!res.locked; S.admins=res.admins||[]; S.inv=res.inv||null;
+    S.alias=res.alias||[]; S.editori=res.editori||[]; store.set("alias",S.alias); store.set("editori",S.editori); setCatalog(res.rows); S.catState=res.rows.length?"ok":"empty"; S.catError=null; S.catAt=res.at||""; S.catLocked=!!res.locked; S.admins=res.admins||[]; S.inv=res.inv||null;
     store.set("catalog",res.rows.map(r=>r.slice(0,8)));
   }catch(e){connFail();if(!S.catalog.length)S.catState="error"}
   render();
@@ -592,7 +593,7 @@ function handleCode(raw,{fromScan,fromCam}={}){
   if(!S.results.length)S.notFound=code;
   render();
 }
-function pick(cis){S.current=cis;S.choices=null;S.results=null;S.notFound=null;S.query="";render();if(!S.cam)focusQty();scrollToCard()}
+function pick(cis){S.current=cis;S.ofreeNm="";S.freeEan="";S.choices=null;S.results=null;S.notFound=null;S.query="";render();if(!S.cam)focusQty();scrollToCard()}
 function afterSave(){S.renderedCard=null;if(S.cam){camPause(false);setCamText("Namiřte na další kód");S.current=null;render();window.scrollTo({top:0,behavior:"smooth"})}else{render();focusCode()}}
 function focusQty(){requestAnimationFrame(()=>{const q=$("#qty")||document.querySelector('[data-vq="0"]');if(q){q.focus();q.select()}})}
 function focusCode(){requestAnimationFrame(()=>{const c=$("#code");if(c&&!("ontouchstart" in window))c.focus()})}
@@ -656,7 +657,7 @@ function viewScan(){
   </section>`;
   if(S.choices)h+=`<section class="panel" id="card"><h2>Tento kód má víc položek, vyberte</h2><div class="list">${S.choices.map(choiceLi).join("")}</div></section>`;
   if(S.results&&S.results.length)h+=`<section class="panel"><h2>Nalezeno ${foundTxt(S.results.length)}</h2><div class="list">${S.results.map(choiceLi).join("")}</div></section>`;
-  if(S.notFound)h+=`<section class="panel" id="card"><h2>Nenalezeno</h2><p style="margin:0">„<span class="code">${esc(S.notFound)}</span>“ v seznamu zboží není. Zkuste napsat část názvu, nebo ho zapište jako neznámé zboží a dořešíte ho v Cézaru.</p>
+  if(S.notFound)h+=`<section class="panel" id="card"><h2>Nenalezeno</h2><p style="margin:0">„<span class="code">${esc(S.notFound)}</span>“ v seznamu zboží není. Zkuste napsat část názvu, nebo ho zapište jako neznámé zboží a dořešíte ho v Cézaru.</p>${kartaAssignBtn(S.notFound)}
     <form class="scanrow" id="unkForm"><input type="text" id="unkName" placeholder="Popis zboží"><button class="btn" type="submit">Zapsat 1 ks</button></form>
     ${S.cam?`<button class="btn" type="button" id="resume">Skenovat dál</button>`:""}</section>`;
   if(S.current)h+=itemCard(S.current);
@@ -675,7 +676,7 @@ function itemCard(key){
   const stav=r?(+r[3]||0):0; const diff=t.ALL-stav; const bd=breakdown(key);
   const unk=key.startsWith("?");
   return `<section class="panel flash" id="card">
-    <div><p class="item-name">${esc(r?r[0]:unk?(t.n||"Neznámé zboží"):key)}</p><div class="code">${esc(unk?"kód "+key.slice(1):key)}${r&&r[1]?" · EAN "+esc(r[1]):""}${esc(catInfo(r,false))}</div></div>
+    <div><p class="item-name">${esc(r?r[0]:unk?(t.n||"Neznámé zboží"):key)}</p><div class="code">${esc(unk?"kód "+key.slice(1):key)}${r&&r[1]?" · EAN "+esc(r[1]):""}${esc(catInfo(r,false))}</div>${kartaBtn(r)}</div>
     <div class="stats">
       <div class="stat"><span>V Cézaru</span><b>${unk?"–":fmt(stav)}</b></div>
       <div class="stat hl"><span>${AREA_LABEL[S.area]}</span><b>${fmt(here)}</b></div>
@@ -805,7 +806,7 @@ function viewOrdAdd(){
   </section>`;
   if(S.choices)h+=`<section class="panel" id="card"><h2>Tento kód má víc položek, vyberte</h2><div class="list">${S.choices.map(i=>ordLi(i)).join("")}</div></section>`;
   if(S.results&&S.results.length)h+=`<section class="panel"><h2>Nalezeno ${foundTxt(S.results.length)}</h2><div class="list">${S.results.map(i=>ordLi(i)).join("")}</div></section>`;
-  if(S.notFound)h+=`<section class="panel" id="card"><h2>Nenalezeno</h2><p style="margin:0">„<span class="code">${esc(S.notFound)}</span>“ v seznamu zboží není. Zkuste napsat část názvu, nebo zboží zapište ručně.</p>
+  if(S.notFound)h+=`<section class="panel" id="card"><h2>Nenalezeno</h2><p style="margin:0">„<span class="code">${esc(S.notFound)}</span>“ v seznamu zboží není. Zkuste napsat část názvu, nebo zboží zapište ručně.</p>${kartaAssignBtn(S.notFound)}
     <button class="btn" type="button" id="freeBtn">Zapsat ručně</button>${S.cam?`<button class="btn" type="button" id="resume">Skenovat dál</button>`:""}</section>`;
   if(S.current)h+=orderCard(S.current);
   const mine=S.ord.rows.filter(r=>r[10]==="Zapsáno"&&(fx?r[3]===fx:r[2]===S.name)).sort((a,b)=>b[1]-a[1]);
@@ -884,8 +885,8 @@ function orderCard(key){
       ${v.id?`<span class="vks">${v.del?"bude zrušeno":"už zapsáno"}</span>`:""}
     </div>`;
   return `<section class="panel flash" id="card">
-    ${free?`<h2>Zboží bez kódu</h2><input type="text" id="ofree" placeholder="Název zboží (např. S2000 0110 7 l)" aria-label="Název zboží" value="${esc(S.ofreeNm||"")}">`
-      :`<div><p class="item-name">${esc(r?r[0]:key)}</p><div class="code">${esc(key)}${r&&r[1]?" · EAN "+esc(r[1]):""}${r?esc(catInfo(r,true)):" · v Cézaru 0"}${r&&r[6]?" · dod. "+esc(r[6]):""}${varOf(key)?` · <b>balení podle zrnitosti (ceník Smirdex)</b>`:kpc?` · <b>1 bal. = ${fmt(kpc)} ks</b>`:""}</div></div>`}
+    ${free?`<h2>Zboží bez kódu</h2><input type="text" id="ofree" placeholder="Název zboží (např. S2000 0110 7 l)" aria-label="Název zboží" value="${esc(S.ofreeNm||"")}" autocomplete="off"><div id="ofreeHits"></div>`
+      :`<div><p class="item-name">${esc(r?r[0]:key)}</p><div class="code">${esc(key)}${r&&r[1]?" · EAN "+esc(r[1]):""}${r?esc(catInfo(r,true)):" · v Cézaru 0"}${r&&r[6]?" · dod. "+esc(r[6]):""}${varOf(key)?` · <b>balení podle zrnitosti (ceník Smirdex)</b>`:kpc?` · <b>1 bal. = ${fmt(kpc)} ks</b>`:""}</div>${kartaBtn(r)}</div>`}
     ${open.length?`<div class="warnbox">Zapsáno i u jiného dodavatele: ${open.map(o=>`<b>${esc(o[3])}</b> ${fmt(o[7])} ${esc(o[8])}${o[9]?" ("+esc(o[9])+")":""} · ${esc(o[2])} ${dmy(o[1])}`).join("; ")}</div>`:""}
     ${showSup?`<div><h2 style="margin-bottom:8px">Dodavatel${!free&&S.ord.map[key]?` <span class="hint" style="text-transform:none;letter-spacing:0">(naposledy ${esc(S.ord.map[key])})</span>`:""}</h2>
       <div class="supgrid">${sups.map(x=>`<button type="button" class="chip" data-osup="${esc(x[0])}" aria-pressed="${S.osup===x[0]}">${esc(x[0])}<small>${esc(x[1])}</small></button>`).join("")}</div></div>`
@@ -1206,7 +1207,7 @@ function viewDlNew(){
   </section>`;
   if(S.choices)h+=`<section class="panel" id="card"><h2>Tento kód má víc položek, vyberte</h2><div class="list">${S.choices.map(dlLi).join("")}</div></section>`;
   if(S.results&&S.results.length)h+=`<section class="panel"><h2>Nalezeno ${foundTxt(S.results.length)}</h2><div class="list">${S.results.map(dlLi).join("")}</div></section>`;
-  if(S.notFound)h+=`<section class="panel" id="card"><h2>Nenalezeno</h2><p style="margin:0">„<span class="code">${esc(S.notFound)}</span>“ v seznamu zboží není. Zkuste napsat část názvu, nebo zboží zapište ručně.</p>
+  if(S.notFound)h+=`<section class="panel" id="card"><h2>Nenalezeno</h2><p style="margin:0">„<span class="code">${esc(S.notFound)}</span>“ v seznamu zboží není. Zkuste napsat část názvu, nebo zboží zapište ručně.</p>${kartaAssignBtn(S.notFound)}
     <button class="btn" type="button" id="freeBtn">Zapsat ručně</button>${S.cam?`<button class="btn" type="button" id="resume">Skenovat dál</button>`:""}</section>`;
   if(S.current)h+=dlCard(S.current);
   h+=`<section class="panel"><div class="row" style="justify-content:space-between"><h2>Na dodacím listu</h2><span class="hint">${d.items.length} pol.</span></div>
@@ -1226,8 +1227,8 @@ function dlCard(key){
   const free=key==="__free__"||key.startsWith("#"), r=free?null:itemRow(key), d=dlDraft();
   const ex=key.startsWith("#")?d.items[+key.slice(1)]:d.items.find(y=>y.cis===key&&!free);
   return `<section class="panel flash" id="card">
-    ${free&&!ex?`<h2>Zboží bez kódu</h2><input type="text" id="ofree" placeholder="Název zboží" aria-label="Název zboží">`
-      :`<div><p class="item-name">${esc(ex?ex.nm:(r?r[0]:key))}</p><div class="code">${esc(ex&&!ex.cis?"bez kódu":key)}${r&&r[1]?" · EAN "+esc(r[1]):""}${r?esc(catInfo(r,true)):""}</div></div>`}
+    ${free&&!ex?`<h2>Zboží bez kódu</h2><input type="text" id="ofree" placeholder="Název zboží" aria-label="Název zboží" autocomplete="off"><div id="ofreeHits"></div>`
+      :`<div><p class="item-name">${esc(ex?ex.nm:(r?r[0]:key))}</p><div class="code">${esc(ex&&!ex.cis?"bez kódu":key)}${r&&r[1]?" · EAN "+esc(r[1]):""}${r?esc(catInfo(r,true)):""}</div>${kartaBtn(r)}</div>`}
     ${ex?`<div class="warnbox">Už je na dodacím listu: <b>${fmt(ex.qty)}</b>. Zadejte nový počet.</div>`:""}
     <form id="dlForm" style="display:flex;flex-direction:column;gap:8px" autocomplete="off">
       <div class="qty"><button type="button" class="btn" data-step="-1" aria-label="Méně">−</button><input type="text" inputmode="decimal" id="qty" value="${ex?fmt(ex.qty):1}" aria-label="Počet" enterkeyhint="done"><button type="button" class="btn" data-step="1" aria-label="Více">+</button></div>
@@ -1695,6 +1696,73 @@ document.addEventListener("click",e=>{
   if(b.dataset.fakdl!=null){fakDownload(+b.dataset.fakdl);return}
   if(b.dataset.fakdel!=null){S.fak.list.splice(+b.dataset.fakdel,1);render();return}
 });
+
+
+/* ---------- Oprava karty zboží (název, čárový kód) → zapíše se i do Cézaru ---------- */
+const smiOpravit=()=>(S.editori||store.get("editori",[])||[]).includes(S.name);
+function kartaBtn(r){return r&&smiOpravit()?`<button type="button" class="chip" data-kedit="${esc(r[2])}" style="align-self:flex-start;margin-top:6px">✎ Opravit název / kód</button>`:""}
+function kartaAssignBtn(code){return code&&smiOpravit()?`<button class="btn" type="button" data-kassign="${esc(code)}">Přiřadit tento kód ke zboží…</button>`:""}
+function kartaOpen(o){S.kedit=Object.assign({ok:false,busy:false,err:"",q:""},o);kartaRender();
+  requestAnimationFrame(()=>{const el=document.getElementById(S.kedit&&S.kedit.cis?"kNm":"kQ");if(el)el.focus()})}
+function kartaClose(){S.kedit=null;kartaRender()}
+function kartaRender(){
+  let box=document.getElementById("kedit");
+  if(!S.kedit){if(box)box.remove();return}
+  if(!box){box=document.createElement("div");box.id="kedit";box.style.cssText="position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:16px";document.body.appendChild(box)}
+  const k=S.kedit, r=k.cis?itemRow(k.cis):null;
+  let h=`<section class="panel" style="max-width:560px;width:100%;margin-top:4vh"><h2 style="margin:0">Oprava karty v Cézaru</h2>
+    <div class="warnbox"><b>Pozor – tohle není hra.</b> Oprava se zapíše přímo do karty zboží v <b>Cézaru</b> (pokladna, doklady, faktury) a uvidí ji všichni. Opravujte jen, když si jste jistí. Každá oprava se ukládá i s vaším jménem.</div>`;
+  if(!k.cis){
+    const hits=k.q?searchText(k.q).slice(0,30):[];
+    h+=`<p style="margin:0">Kód <b class="code">${esc(k.ean)}</b> přiřadit ke zboží – najděte ho:</p>
+      <input type="search" id="kQ" placeholder="Část názvu nebo číslo zboží" value="${esc(k.q)}" autocomplete="off">
+      ${hits.length?`<div class="list">${hits.map(i=>{const x=S.catalog[i];return `<button type="button" class="li" data-kpick="${esc(x[2])}"><span class="n">${esc(x[0])}</span><span class="q"></span><span class="s">${esc(x[2])}${x[1]?" · kód "+esc(x[1]):" · bez kódu"}</span></button>`}).join("")}</div>`:k.q?`<p class="hint" style="margin:0">Nic nenalezeno.</p>`:""}
+      <div class="oacts"><button class="btn" type="button" data-kclose="1">Zrušit</button></div></section>`;
+  }else{
+    h+=`<div class="hint">Číslo zboží <b>${esc(k.cis)}</b> (nemění se)</div>
+      <label>Název zboží<input type="text" id="kNm" value="${esc(k.nm)}" maxlength="250" autocomplete="off"></label>
+      ${r&&k.nm!==r[0]?`<div class="hint">Teď v Cézaru: ${esc(r[0])}</div>`:""}
+      <label>Čárový kód (EAN)<input type="text" id="kEan" value="${esc(k.ean)}" inputmode="numeric" autocomplete="off" placeholder="napište nebo načtěte čtečkou"></label>
+      ${r&&k.ean!==(r[1]||"")?`<div class="hint">Teď v Cézaru: ${r[1]?esc(r[1]):"bez kódu"}${r[1]?" – starý kód v Cézaru přestane platit":""}</div>`:""}
+      ${k.dup?`<div class="warnbox">Kód <b>${esc(k.ean)}</b> už má jiné zboží: <b>${esc(k.dup[0])}</b> ${esc(k.dup[1])}. Opravdu ho chcete dát i sem? Pak tam opravte i to druhé zboží.</div>`:""}
+      ${k.err?`<div class="warnbox"><b>${esc(k.err)}</b></div>`:""}
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="kOk" ${k.ok?"checked":""} style="width:22px;height:22px"> Rozumím, opravuji kartu i v Cézaru</label>
+      <div class="oacts"><button class="btn primary" type="button" data-ksave="1"${k.busy?" disabled":""}>${k.busy?"Ukládám…":k.dup?"Ano, uložit i tak":"Uložit opravu"}</button><button class="btn" type="button" data-kclose="1">Zrušit</button></div></section>`;
+  }
+  box.innerHTML=h;
+}
+async function kartaSave(){
+  const k=S.kedit;if(!k||k.busy)return;
+  k.nm=$("#kNm").value.replace(/\s+/g," ").trim(); k.ean=$("#kEan").value.replace(/\s+/g,""); k.ok=$("#kOk").checked; k.err="";
+  const r=itemRow(k.cis);
+  if(!k.nm){k.err="Název nesmí být prázdný.";kartaRender();return}
+  if(k.ean&&!/^[0-9A-Za-z.\-]{3,40}$/.test(k.ean)){k.err="Kód obsahuje nepovolené znaky.";kartaRender();return}
+  if(r&&k.nm===r[0]&&k.ean===(r[1]||"")){k.err="Nic jste nezměnili.";kartaRender();return}
+  if(!k.ok){k.err="Zaškrtněte „Rozumím“ – oprava jde i do Cézaru.";kartaRender();return}
+  k.busy=true;kartaRender();
+  let res;try{res=await apiPost({a:"karta_set",name:S.name,pin:S.pin,cis:k.cis,nm:k.nm,ean:k.ean,force:k.dup?1:0})}catch(e){res={ok:false,err:"offline"}}
+  k.busy=false;
+  if(!res.ok){
+    if(res.err==="dup"&&!k.dup){k.dup=res.jiny;kartaRender();return}
+    if(res.err==="pin"){kartaClose();logout("PIN už neplatí. Přihlaste se znovu.");return}
+    k.err=res.err==="editor"?"Opravovat karty smí jen stálí lidé (Aťas, Dáša, Eva, Petra).":res.err==="offline"?"Nejde připojení – zkuste to znovu.":"Uložení se nepovedlo: "+res.err;kartaRender();return}
+  if(r&&!res.nic){if(res.old){S.alias=(S.alias||[]).concat([[res.old,k.cis]]);store.set("alias",S.alias)}r[0]=res.nm;r[1]=res.ean;setCatalog(S.catalog);store.set("catalog",S.catalog.map(x=>x.slice(0,8)))}
+  kartaClose();
+  if(S.notFound&&k.ean===S.notFound){S.notFound=null;S.current=k.cis}
+  render();
+  toast(res.nic?"Nic se nezměnilo.":res.cezar?"Opraveno. V Tukanu platí hned, do Cézaru se zapíše do hodiny.":"Opraveno v Tukanu. Soubor pro Cézar se neuložil – na serveru chybí složka Prenosy\\Kody.",7000);
+}
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.kedit){e.stopPropagation();const r=itemRow(b.dataset.kedit);if(r)kartaOpen({cis:r[2],nm:r[0],ean:r[1]||""});return}
+  if(b.dataset.kassign){e.stopPropagation();kartaOpen({cis:"",ean:b.dataset.kassign});return}
+  if(!b.closest("#kedit"))return;
+  if(b.dataset.kclose){kartaClose();return}
+  if(b.dataset.kpick){const r=itemRow(b.dataset.kpick);if(r){S.kedit=Object.assign(S.kedit,{cis:r[2],nm:r[0],q:""});kartaRender();requestAnimationFrame(()=>{const el=$("#kEan");if(el)el.focus()})}return}
+  if(b.dataset.ksave){kartaSave();return}
+},true);
+document.addEventListener("input",e=>{if(e.target.id==="kQ"&&S.kedit){S.kedit.q=e.target.value;kartaRender();const el=$("#kQ");if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length)}}});
+document.addEventListener("keydown",e=>{if(S.kedit&&e.key==="Escape")kartaClose();if(S.kedit&&e.key==="Enter"&&(e.target.id==="kNm"||e.target.id==="kEan")){e.preventDefault();e.stopPropagation()}},true);
 
 function goModule(m){
   if(S.cam)camStop();
@@ -2225,7 +2293,7 @@ document.addEventListener("click",async e=>{
         S.catLocked=!!r.locked;S.catAt=r.at||S.catAt;if(r.inv)S.inv=r.inv;
         toast(k==="start"?(r.cat==="nofile"?"Zahájeno, ale soubor s katalogem na Disku nebyl nalezen":"Inventura zahájena – katalog načten a zamčen"):k==="end"?"Inventura ukončena – katalog odemčen":"Stavy načteny znovu");
         loadCatalog()}).catch(err=>{if(err.message==="admin")toast("Tuto akci může dělat jen správce");else if(err.message!=="pin")toast("Nepodařilo se. Zkontrolujte připojení.");render()});break}
-    case "freeBtn":S.current="__free__";S.freeEan=S.notFound||"";S.notFound=null;S.choices=null;S.results=null;render();break;
+    case "freeBtn":S.current="__free__";S.freeEan=S.notFound||"";S.notFound=null;S.query="";S.resetCode=true;S.choices=null;S.results=null;render();break;
     case "csvBtn":exportCsv();break;
     case "reloadCat":loadCatalog();toast("Načítám seznam zboží…");break;
     case "copyLink":try{await navigator.clipboard.writeText(shareLink());toast("Odkaz zkopírován")}catch(err){toast("Kopírování nejde, podržte prst na QR kódu.")}break;
@@ -2251,7 +2319,13 @@ document.addEventListener("submit",e=>{
 document.addEventListener("change",e=>{if(e.target.id==="fast"){S.fast=e.target.checked;store.set("fast",S.fast)}
   if(e.target.id==="ddat"){const d=dlDraft();d.prevzal=$("#dprev")?.value.trim()||"";d.pozn=$("#dpozn")?.value.trim()||"";d.datum=e.target.value;dlSaveDraft();render()}
   });
-let ovT,liveT;document.addEventListener("input",e=>{
+let ovT,liveT,freeT;
+/* ruční zápis: při psaní názvu hned nabídne zboží z Cézaru */
+function ofreeHits(v){const box=$("#ofreeHits");if(!box)return;
+  const hits=v.length<2?[]:searchText(v).slice(0,8);
+  box.innerHTML=hits.length?`<div class="hint" style="margin:6px 0 4px">Je to některé z tohoto zboží? Klepněte na něj. Jinak pište dál a zapište ručně.</div><div class="list">${hits.map(S.module==="dodaci"?dlLi:ordLi).join("")}</div>`:""}
+document.addEventListener("input",e=>{
+  if(e.target.id==="ofree"){clearTimeout(freeT);const v=e.target.value.trim();freeT=setTimeout(()=>ofreeHits(v),300)}
   if(e.target.dataset&&(e.target.dataset.vn!=null||e.target.dataset.vq!=null||e.target.id==="ofree")){ovarsSync();const i=e.target.dataset.vq??e.target.dataset.vn;if(i!=null&&S.current&&S.current!=="__free__"){const v=S.ovars&&S.ovars[+i];const sp=document.querySelector(`[data-vks="${i}"]`);if(v&&sp)sp.textContent=vksTxt(S.current,v)}return}
   if(e.target.id==="code"&&(S.module==="dodaci"||S.module==="objednavky"||S.module==="inventura")){
     clearTimeout(liveT);const v=e.target.value.trim();
@@ -2262,6 +2336,8 @@ let ovT,liveT;document.addEventListener("input",e=>{
   }if(e.target.id==="ovq"){S.ovQuery=e.target.value;clearTimeout(ovT);ovT=setTimeout(render,250)}
   if(e.target.id==="dlq"){S.dlq=e.target.value;clearTimeout(ovT);ovT=setTimeout(render,250)}
   if(e.target.id==="dodbq"){S.dq=e.target.value;clearTimeout(ovT);ovT=setTimeout(render,200)}});
+/* nenalezený kód: klepnutím do pole se celý označí, takže stačí rovnou psát název */
+document.addEventListener("focusin",e=>{if(e.target.id==="code"&&S.notFound&&e.target.value){const t=e.target;setTimeout(()=>{try{t.select()}catch(x){}},0)}});
 document.addEventListener("visibilitychange",()=>{if(document.hidden){if(S.cam)camStop()}else if(API){poll();flush()}});
 window.addEventListener("online",()=>{flush();poll()});
 
