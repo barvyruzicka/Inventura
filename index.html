@@ -127,6 +127,7 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;f
 .top{align-items:center}
 h1{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
 h1 .logo{width:30px;height:30px;border-radius:6px;background:#fff;flex:none}
+.sklgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.sklgrid>div{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;min-width:0}.sklgrid small{color:var(--muted);font-size:13px}.sklgrid b{font-size:20px;overflow-wrap:anywhere}.sklgrid b.code{font-size:16px}
 .tiles{display:flex;flex-direction:column;gap:10px;min-width:0}
 #main>*{min-width:0}
 .tile{display:grid;grid-template-columns:52px minmax(0,1fr) auto;min-width:0;gap:14px;align-items:center;text-align:left;width:100%;padding:16px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);color:var(--fg);font:inherit;cursor:pointer}
@@ -278,7 +279,7 @@ body.wide #main{width:100%}
 "use strict";
 const AREAS=[{id:"SKLAD",label:"Sklad",c:"--sklad"},{id:"OBCHOD",label:"Obchod",c:"--obchod"},{id:"MICHARNA",label:"Míchárna",c:"--michr"}];
 const AREA_LABEL=Object.fromEntries(AREAS.map(a=>[a.id,a.label]));
-function modFromHash(){const h=location.hash;return h==="#inventura"?"inventura":h==="#objednavky"?"objednavky":h==="#dodaci"?"dodaci":h==="#stitky"?"stitky":h==="#faktury"?"faktury":"home"}
+function modFromHash(){const h=location.hash;return h==="#inventura"?"inventura":h==="#objednavky"?"objednavky":h==="#dodaci"?"dodaci":h==="#stitky"?"stitky":h==="#faktury"?"faktury":h==="#sklad"?"sklad":"home"}
 const store={get(k,d){try{const v=localStorage.getItem("inv."+k);return v==null?d:JSON.parse(v)}catch(e){return d}},
   set(k,v){try{localStorage.setItem("inv."+k,JSON.stringify(v))}catch(e){}}};
 
@@ -348,7 +349,7 @@ async function loadCatalog(){
     const res=await apiGet({a:"catalog"});
     if(!res.ok){connFail(res);if(res.err&&res.err!=="key")S.catError=res.err;render();return}
     connOk(); newGen(res.gen);
-    S.alias=res.alias||[]; S.editori=res.editori||[]; store.set("alias",S.alias); store.set("editori",S.editori); setCatalog(res.rows); S.catState=res.rows.length?"ok":"empty"; S.catError=null; S.catAt=res.at||""; S.catLocked=!!res.locked; S.admins=res.admins||[]; S.inv=res.inv||null;
+    S.alias=res.alias||[]; S.editori=res.editori||[]; S.cenari=res.cenari||[]; store.set("alias",S.alias); store.set("editori",S.editori); store.set("cenari",S.cenari); setCatalog(res.rows); S.catState=res.rows.length?"ok":"empty"; S.catError=null; S.catAt=res.at||""; S.catLocked=!!res.locked; S.admins=res.admins||[]; S.inv=res.inv||null;
     store.set("catalog",res.rows.map(r=>r.slice(0,8)));
   }catch(e){connFail();if(!S.catalog.length)S.catState="error"}
   render();
@@ -603,26 +604,26 @@ function scrollToCard(){requestAnimationFrame(()=>{const c=$("#card");if(c&&S.ca
 function render(){
   document.body.dataset.area=S.area;
   $("#whoName").textContent=S.name||"nepřihlášen";
-  const inv=S.module==="inventura", ord=S.module==="objednavky", dod=S.module==="dodaci", lab=S.module==="stitky", fak=S.module==="faktury", inApp=!!(API&&S.name&&!S.newPin);
+  const inv=S.module==="inventura", ord=S.module==="objednavky", dod=S.module==="dodaci", lab=S.module==="stitky", fak=S.module==="faktury", skl=S.module==="sklad", inApp=!!(API&&S.name&&!S.newPin);
   document.body.classList.toggle("wide",lab&&inApp);
-  if(ord||dod||fak)document.body.dataset.area="OBCHOD";
-  $("#appTitle").lastChild.textContent=inv?"Inventura":ord?"Objednávky":dod?"Dodací listy":lab?"Štítky":fak?"Faktury":"Tukan";
-  $("#appLogo").hidden=inv||ord||dod||lab||fak;
-  $("#homeBtn").hidden=!((inv||ord||dod||lab||fak)&&inApp);
+  if(ord||dod||fak||skl)document.body.dataset.area="OBCHOD";
+  $("#appTitle").lastChild.textContent=inv?"Inventura":ord?"Objednávky":dod?"Dodací listy":lab?"Štítky":fak?"Faktury":skl?"Sklad":"Tukan";
+  $("#appLogo").hidden=inv||ord||dod||lab||fak||skl;
+  $("#homeBtn").hidden=!((inv||ord||dod||lab||fak||skl)&&inApp);
   $("#areas").hidden=!(inv&&inApp);
   const tabs=$("#tabs"); tabs.hidden=!((inv||ord||dod)&&inApp);
   tabs.innerHTML=inv?[["scan","Počítání"],["overview","Přehled"],["settings","Nastavení"]].map(([v,l])=>`<button type="button" data-view="${v}" aria-current="${S.view===v?"page":"false"}">${l}</button>`).join("")
     :ord?[["add","Zapsat"],["list","Seznam"+(ordCount("Zapsáno")?` (${ordCount("Zapsáno")})`:"")]].map(([v,l])=>`<button type="button" data-oview="${v}" aria-current="${S.oview===v?"page":"false"}">${l}</button>`).join("")
     :dod?[["new","Nový dodák"+(dlDraft().items.length?` (${dlDraft().items.length})`:"")],["list","Seznam"+(dlOpenCount()?` (${dlOpenCount()})`:"")]].map(([v,l])=>`<button type="button" data-dview="${v}" aria-current="${S.dview===v&&!S.dprint?"page":"false"}">${l}</button>`).join(""):"";
   $("#areas").innerHTML=AREAS.map(a=>`<button type="button" data-area="${a.id}" aria-pressed="${a.id===S.area}"><i style="background:var(${a.c})"></i>${a.label}</button>`).join("");
-  $("#cambox").hidden=!(S.cam&&((S.view==="scan"&&inv)||(S.oview==="add"&&ord)||(dod&&S.dview==="new"&&!S.dprint&&S.dstep!=="finish"&&dlDraft().odb)));
+  $("#cambox").hidden=!(S.cam&&((S.view==="scan"&&inv)||(S.oview==="add"&&ord)||(dod&&S.dview==="new"&&!S.dprint&&S.dstep!=="finish"&&dlDraft().odb)||skl));
   renderStatus();
   const ae=document.activeElement, keep=ae&&ae.id; let sel=null; try{sel=keep&&ae.selectionStart}catch(e){}
   const vals={}, prevCard=S.renderedCard;
   document.querySelectorAll("#main input[type=text],#main input[type=search],#main input[type=url]").forEach(i=>{if(i.id)vals[i.id]=i.value});
   if(S.current!==prevCard){delete vals.qty;delete vals.onote;delete vals.ofree}
   if(S.resetCode){delete vals.code;S.resetCode=false}
-  $("#main").innerHTML=!API?viewSetup():(!S.name||S.newPin)?viewLogin():ord?(S.oview==="list"?viewOrdList():viewOrdAdd()):dod?(S.dprint?viewDlPrint():S.dview==="list"?viewDlList():viewDlNew()):lab?viewLab():fak?viewFak():!inv?viewHome():S.view==="scan"?viewScan():S.view==="overview"?viewOverview():viewSettings();
+  $("#main").innerHTML=!API?viewSetup():(!S.name||S.newPin)?viewLogin():ord?(S.oview==="list"?viewOrdList():viewOrdAdd()):dod?(S.dprint?viewDlPrint():S.dview==="list"?viewDlList():viewDlNew()):lab?viewLab():fak?viewFak():skl?viewSklad():!inv?viewHome():S.view==="scan"?viewScan():S.view==="overview"?viewOverview():viewSettings();
   for(const id in vals){const el=document.getElementById(id);if(el)el.value=vals[id]}
   const card=$("#card");if(card&&S.current===prevCard)card.classList.remove("flash");
   S.renderedCard=S.current;
@@ -701,6 +702,7 @@ function recentPanel(){
   ${ks.length>25?`<p class="hint" style="margin:0">Zobrazeno posledních 25. Všechny najdete v Přehledu.</p>`:""}</section>`;
 }
 const ICONS={
+  skl:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V8l9-5 9 5v13"/><path d="M7 21v-8h10v8M7 17h10"/></svg>',
   inv:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5v14M6 5v14M10 5v14M13 5v14M17 5v14M21 5v14"/></svg>',
   obj:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v15H5z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg>',
   dl:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>'
@@ -744,6 +746,8 @@ function viewHome(){
   return `<section style="display:flex;flex-direction:column;gap:4px;padding-top:6px"><p class="hint" style="margin:0">Barvy Laky Růžička · Třebíč</p><p class="hello">${greet}, ${esc(S.name)}</p></section>
   ${smenyPanel()}
   <section class="tiles">
+    <button type="button" class="tile" data-mod="sklad"><span class="ic" style="--c:var(--ok)">${ICONS.skl}</span>
+      <span><b>Sklad</b><small>Co to je, kolik toho máme a za kolik – naskenujte nebo napište název</small></span><span class="go">›</span></button>
     <button type="button" class="tile" data-mod="objednavky"><span class="ic" style="--c:var(--obchod)">${ICONS.obj}</span>
       <span><b>Objednávky</b><small>${S.ord.loaded?(ordCount("Zapsáno")?`K objednání ${objTxt(ordCount("Zapsáno"))}: ${esc(ordGroups("Zapsáno").join(", "))}`:"Nic nečeká na objednání"):"Sešit objednávek podle dodavatelů"}</small></span><span class="go">›</span></button>
     <button type="button" class="tile" data-mod="dodaci"><span class="ic" style="--c:var(--michr)">${ICONS.dl}</span>
@@ -757,6 +761,43 @@ function viewHome(){
   </section>
   <section class="panel"><div class="row" style="justify-content:space-between"><span>Přihlášený: <b>${esc(S.name)}</b></span><button class="btn" type="button" id="logoutBtn">Odhlásit</button></div>
     <p class="hint" style="margin:0">${S.catalog.length?`Katalog zboží: ${fmt(S.catalog.length)} položek${S.catAt?" · "+esc(S.catAt):""}`:"Načítám katalog zboží…"}</p></section>`;
+}
+/* ================= SKLAD (jen prohlížení: stav, cena, kód, dodavatel, objednávky) ================= */
+function viewSklad(){
+  let h=`<section class="panel">${S.cam?"":`<button class="btn primary big" type="button" id="camStart">Skenovat kamerou</button>`}
+    <form class="scanrow" id="codeForm" autocomplete="off">
+      <input type="search" id="code" inputmode="search" placeholder="EAN, číslo zboží nebo název" value="${esc(S.query)}" aria-label="Kód nebo název zboží" enterkeyhint="search">
+      <button class="btn" type="submit">Hledat</button>
+    </form>
+    ${S.current||S.results||S.choices||S.notFound?"":`<p class="hint" style="margin:0">Jen se tu díváte – nic se nezapisuje. Naskenujte kód nebo napište část názvu.</p>`}</section>`;
+  if(S.choices)h+=`<section class="panel" id="card"><h2>Tento kód má víc položek, vyberte</h2><div class="list">${S.choices.map(sklLi).join("")}</div></section>`;
+  if(S.results&&S.results.length)h+=`<section class="panel"><h2>Nalezeno ${foundTxt(S.results.length)}</h2><div class="list">${S.results.map(sklLi).join("")}</div></section>`;
+  if(S.notFound)h+=`<section class="panel" id="card"><h2>Nenalezeno</h2><p style="margin:0">„<span class="code">${esc(S.notFound)}</span>“ v seznamu zboží není. Zkuste napsat část názvu.</p>${kartaAssignBtn(S.notFound)}${S.cam?`<button class="btn" type="button" id="resume">Skenovat dál</button>`:""}</section>`;
+  if(S.current)h+=sklCard(S.current);
+  return h;
+}
+function sklLi(i){const r=S.catalog[i];
+  return `<button type="button" class="li" data-pick="${esc(r[2])}"><span class="n">${esc(r[0])}</span><span class="q"><span class="${+r[3]>0?"pos":"neg"}">${fmt(+r[3]||0)}</span></span><span class="s">${esc(r[2])}${r[1]?" · "+esc(r[1]):""}${cenaTxt(r)}</span></button>`}
+function sklCard(cis){
+  const r=itemRow(cis); if(!r)return "";
+  const n=+r[3]||0, u=r[4]||"ks";
+  const open=S.ord.rows.filter(x=>x[4]===cis&&(x[10]==="Zapsáno"||(x[10]==="Objednáno"&&ordVis(x))));
+  const lab=S.lab.items.find(x=>x.cis===cis);
+  return `<section class="panel flash" id="card">
+    <div><p class="item-name">${esc(r[0])}</p>${kartaBtn(r)}</div>
+    <div class="sklgrid">
+      <div><small>Skladem (Cézar)</small><b class="${n>0?"pos":"neg"}">${fmt(n)} ${esc(u)}</b></div>
+      <div><small>Cena s DPH</small><b>${r[5]!==""&&r[5]!=null&&+r[5]>0?esc(fmtKc(r[5])):"–"}</b></div>
+      <div><small>Číslo zboží</small><b class="code">${esc(r[2])}</b></div>
+      <div><small>Čárový kód</small><b class="code">${r[1]?esc(r[1]):"–"}</b></div>
+      ${r[6]?`<div style="grid-column:1/-1"><small>Dodavatel</small><b>${esc(r[6])}</b></div>`:""}
+      ${r[7]?`<div style="grid-column:1/-1"><small>Balení</small><b>${fmt(+r[7])} ks</b></div>`:""}
+    </div>
+    ${S.ord.loaded?(open.length?`<div class="warnbox">${open.map(o=>`${o[10]==="Zapsáno"?"Zapsáno k objednání":"Objednáno"} u <b>${esc(o[3])}</b>: ${fmt(o[7])} ${esc(o[8])}${o[9]?" ("+esc(o[9])+")":""} · ${esc(o[2])} ${dmy(o[1])}`).join("<br>")}</div>`:`<p class="hint" style="margin:0">V objednávkách teď není.</p>`):""}
+    <button class="btn" type="button" data-sklobj="${esc(cis)}">Zapsat do objednávky…</button>
+    <button class="btn" type="button" data-skllab="${esc(cis)}">${lab?`Štítek už je v tisku (${fmt(lab.q)}) – přidat další`:"Přidat štítek do tisku"}</button>
+    ${S.cam?`<button class="btn primary" type="button" id="resume">Skenovat další</button>`:""}
+  </section>`;
 }
 /* ================= OBJEDNÁVKY ================= */
 const OST={"Zapsáno":"zap","Objednáno":"obj","Dodáno":"dod","Zrušeno":"zru"};
@@ -773,7 +814,7 @@ async function loadOrders(){
   if(!API||!S.name||ordBusy)return; ordBusy=true;
   try{const r=await apiGet({a:"ord"});
     if(r.ok){S.ord={sup:r.sup||[],rows:r.rows||[],map:r.map||{},vary:r.vary||{},varSup:r.varSup||{},loaded:true};connOk();
-      if(S.module==="objednavky"||S.module==="home"){const a=document.activeElement;if(!(a&&a.tagName==="INPUT"&&a.closest("#main")))render();else renderLight()}}
+      if(S.module==="sklad"&&S.current)render();else if(S.module==="objednavky"||S.module==="home"){const a=document.activeElement;if(!(a&&a.tagName==="INPUT"&&a.closest("#main")))render();else renderLight()}}
     else connFail(r);
   }catch(e){connFail()}
   finally{ordBusy=false}
@@ -1700,7 +1741,9 @@ document.addEventListener("click",e=>{
 
 /* ---------- Oprava karty zboží (název, čárový kód) → zapíše se i do Cézaru ---------- */
 const smiOpravit=()=>(S.editori||store.get("editori",[])||[]).includes(S.name);
-function kartaBtn(r){return r&&smiOpravit()?`<button type="button" class="chip" data-kedit="${esc(r[2])}" style="align-self:flex-start;margin-top:6px">✎ Opravit název / kód</button>`:""}
+const smiCenu=()=>(S.cenari||store.get("cenari",[])||[]).includes(S.name);
+const cenaIn=v=>v===""||v==null||!(+v>0)?"":String(Math.round(+v*100)/100).replace(".",",");
+function kartaBtn(r){return r&&smiOpravit()?`<button type="button" class="chip" data-kedit="${esc(r[2])}" style="align-self:flex-start;margin-top:6px">✎ Opravit název / kód${smiCenu()?" / cenu":""}</button>`:""}
 function kartaAssignBtn(code){return code&&smiOpravit()?`<button class="btn" type="button" data-kassign="${esc(code)}">Přiřadit tento kód ke zboží…</button>`:""}
 function kartaOpen(o){S.kedit=Object.assign({ok:false,busy:false,err:"",q:""},o);kartaRender();
   requestAnimationFrame(()=>{const el=document.getElementById(S.kedit&&S.kedit.cis?"kNm":"kQ");if(el)el.focus()})}
@@ -1724,10 +1767,13 @@ function kartaRender(){
       ${r&&k.nm!==r[0]?`<div class="hint">Teď v Cézaru: ${esc(r[0])}</div>`:""}
       <label>Čárový kód (EAN)<input type="text" id="kEan" value="${esc(k.ean)}" inputmode="numeric" autocomplete="off" placeholder="napište nebo načtěte čtečkou"></label>
       ${r&&k.ean!==(r[1]||"")?`<div class="hint">Teď v Cézaru: ${r[1]?esc(r[1]):"bez kódu"}${r[1]?" – starý kód v Cézaru přestane platit":""}</div>`:""}
+      ${smiCenu()?`<label>Prodejní cena PC-A s DPH (Kč)<input type="text" id="kCena" value="${esc(k.cena||"")}" inputmode="decimal" autocomplete="off"></label>
+      ${r&&k.cena!==cenaIn(r[5])?`<div class="hint">Teď v Cézaru: ${r[5]!==""&&+r[5]>0?esc(fmtKc(r[5])):"bez ceny"}</div>`:""}
+      ${k.big?`<div class="warnbox">Cena se mění o <b>${esc(k.big)}</b>. Je to opravdu správně? (Hlídáme překlep, např. 870 místo 87.)</div>`:""}`:""}
       ${k.dup?`<div class="warnbox">Kód <b>${esc(k.ean)}</b> už má jiné zboží: <b>${esc(k.dup[0])}</b> ${esc(k.dup[1])}. Opravdu ho chcete dát i sem? Pak tam opravte i to druhé zboží.</div>`:""}
       ${k.err?`<div class="warnbox"><b>${esc(k.err)}</b></div>`:""}
       <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="kOk" ${k.ok?"checked":""} style="width:22px;height:22px"> Rozumím, opravuji kartu i v Cézaru</label>
-      <div class="oacts"><button class="btn primary" type="button" data-ksave="1"${k.busy?" disabled":""}>${k.busy?"Ukládám…":k.dup?"Ano, uložit i tak":"Uložit opravu"}</button><button class="btn" type="button" data-kclose="1">Zrušit</button></div></section>`;
+      <div class="oacts"><button class="btn primary" type="button" data-ksave="1"${k.busy?" disabled":""}>${k.busy?"Ukládám…":k.dup?"Ano, uložit i tak":k.big?"Ano, cena je správně":"Uložit opravu"}</button><button class="btn" type="button" data-kclose="1">Zrušit</button></div></section>`;
   }
   box.innerHTML=h;
 }
@@ -1735,18 +1781,24 @@ async function kartaSave(){
   const k=S.kedit;if(!k||k.busy)return;
   k.nm=$("#kNm").value.replace(/\s+/g," ").trim(); k.ean=$("#kEan").value.replace(/\s+/g,""); k.ok=$("#kOk").checked; k.err="";
   const r=itemRow(k.cis);
+  const cIn=$("#kCena"), cTxt=cIn?cIn.value.replace(/\s+/g,"").replace(/kč$/i,"").replace(",","."):"", cNew=cTxt===""?0:Math.round(+cTxt*100)/100;
+  if(cIn&&cTxt!==""&&!(cNew>0&&cNew<1e6)){k.err="Cena musí být číslo větší než 0 (např. 129,90).";kartaRender();return}
+  const cOld=r?+r[5]||0:0, cZm=cIn&&cNew>0&&Math.abs(cNew-cOld)>=0.005;
+  if(cIn)k.cena=cTxt===""?"":cenaIn(cNew);
   if(!k.nm){k.err="Název nesmí být prázdný.";kartaRender();return}
   if(k.ean&&!/^[0-9A-Za-z.\-]{3,40}$/.test(k.ean)){k.err="Kód obsahuje nepovolené znaky.";kartaRender();return}
-  if(r&&k.nm===r[0]&&k.ean===(r[1]||"")){k.err="Nic jste nezměnili.";kartaRender();return}
+  if(r&&k.nm===r[0]&&k.ean===(r[1]||"")&&!cZm){k.err="Nic jste nezměnili.";kartaRender();return}
   if(!k.ok){k.err="Zaškrtněte „Rozumím“ – oprava jde i do Cézaru.";kartaRender();return}
+  if(cZm&&cOld>0){const pct=Math.round((cNew-cOld)/cOld*100);const big=Math.abs(pct)>30?`${pct>0?"+":""}${pct} % (z ${fmtKc(cOld)} na ${fmtKc(cNew)})`:"";
+    if(big&&k.bigFor!==cNew){k.big=big;k.bigFor=cNew;kartaRender();return}}
   k.busy=true;kartaRender();
-  let res;try{res=await apiPost({a:"karta_set",name:S.name,pin:S.pin,cis:k.cis,nm:k.nm,ean:k.ean,force:k.dup?1:0})}catch(e){res={ok:false,err:"offline"}}
+  let res;try{res=await apiPost({a:"karta_set",name:S.name,pin:S.pin,cis:k.cis,nm:k.nm,ean:k.ean,cena:cZm?cNew:"",force:k.dup?1:0})}catch(e){res={ok:false,err:"offline"}}
   k.busy=false;
   if(!res.ok){
     if(res.err==="dup"&&!k.dup){k.dup=res.jiny;kartaRender();return}
     if(res.err==="pin"){kartaClose();logout("PIN už neplatí. Přihlaste se znovu.");return}
-    k.err=res.err==="editor"?"Opravovat karty smí jen stálí lidé (Aťas, Dáša, Eva, Petra).":res.err==="offline"?"Nejde připojení – zkuste to znovu.":"Uložení se nepovedlo: "+res.err;kartaRender();return}
-  if(r&&!res.nic){if(res.old){S.alias=(S.alias||[]).concat([[res.old,k.cis]]);store.set("alias",S.alias)}r[0]=res.nm;r[1]=res.ean;setCatalog(S.catalog);store.set("catalog",S.catalog.map(x=>x.slice(0,8)))}
+    k.err=res.err==="editor"?"Opravovat karty smí jen stálí lidé (Aťas, Dáša, Eva, Petra).":res.err==="cenar"?"Cenu smí měnit jen Aťas a Dáša.":res.err==="cena"?"Cena není platné číslo.":res.err==="offline"?"Nejde připojení – zkuste to znovu.":"Uložení se nepovedlo: "+res.err;kartaRender();return}
+  if(r&&!res.nic){if(res.old){S.alias=(S.alias||[]).concat([[res.old,k.cis]]);store.set("alias",S.alias)}r[0]=res.nm;r[1]=res.ean;if(res.cena!=null&&res.cena!==""){while(r.length<6)r.push("");r[5]=res.cena}setCatalog(S.catalog);store.set("catalog",S.catalog.map(x=>x.slice(0,8)))}
   kartaClose();
   if(S.notFound&&k.ean===S.notFound){S.notFound=null;S.current=k.cis}
   render();
@@ -1754,11 +1806,11 @@ async function kartaSave(){
 }
 document.addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b)return;
-  if(b.dataset.kedit){e.stopPropagation();const r=itemRow(b.dataset.kedit);if(r)kartaOpen({cis:r[2],nm:r[0],ean:r[1]||""});return}
+  if(b.dataset.kedit){e.stopPropagation();const r=itemRow(b.dataset.kedit);if(r)kartaOpen({cis:r[2],nm:r[0],ean:r[1]||"",cena:cenaIn(r[5])});return}
   if(b.dataset.kassign){e.stopPropagation();kartaOpen({cis:"",ean:b.dataset.kassign});return}
   if(!b.closest("#kedit"))return;
   if(b.dataset.kclose){kartaClose();return}
-  if(b.dataset.kpick){const r=itemRow(b.dataset.kpick);if(r){S.kedit=Object.assign(S.kedit,{cis:r[2],nm:r[0],q:""});kartaRender();requestAnimationFrame(()=>{const el=$("#kEan");if(el)el.focus()})}return}
+  if(b.dataset.kpick){const r=itemRow(b.dataset.kpick);if(r){S.kedit=Object.assign(S.kedit,{cis:r[2],nm:r[0],cena:cenaIn(r[5]),q:""});kartaRender();requestAnimationFrame(()=>{const el=$("#kEan");if(el)el.focus()})}return}
   if(b.dataset.ksave){kartaSave();return}
 },true);
 document.addEventListener("input",e=>{if(e.target.id==="kQ"&&S.kedit){S.kedit.q=e.target.value;kartaRender();const el=$("#kQ");if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length)}}});
@@ -1766,11 +1818,12 @@ document.addEventListener("keydown",e=>{if(S.kedit&&e.key==="Escape")kartaClose(
 
 function goModule(m){
   if(S.cam)camStop();
-  S.module=["inventura","objednavky","dodaci","stitky","faktury"].includes(m)?m:"home";
+  S.module=["inventura","objednavky","dodaci","stitky","faktury","sklad"].includes(m)?m:"home";
   S.current=null;S.choices=null;S.results=null;S.notFound=null;S.query="";
   if(S.module==="objednavky"){S.ofix="";S.oview="add";loadOrders()}
   if(S.module==="dodaci"){S.dview="new";S.dprint=null;S.dlDone=null;S.dq="";dlResetEmpty();loadDl();loadOdb()}
   if(S.module==="stitky")labPdfPreload();
+  if(S.module==="sklad")loadOrders();
   if(S.module==="home")loadSmeny();
   const want=S.module==="home"?"":"#"+S.module;
   if(location.hash!==want)history.replaceState(null,"",location.pathname+location.search+want);
@@ -2190,6 +2243,12 @@ function labPrint(){
   setTimeout(()=>window.print(),60);
 }
 window.addEventListener("afterprint",()=>{document.body.classList.remove("labprinting","dlprinting","imgprinting");const b=$("#labPrint");if(b)b.innerHTML="";const ip=$("#imgPrint");if(ip)ip.innerHTML=""});
+/* Sklad: tlačítka na kartě zboží */
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b||S.module!=="sklad")return;
+  if(b.dataset.sklobj){const c=b.dataset.sklobj;if(S.cam)camStop();goModule("objednavky");S.ofix="*";pick(c);return}
+  if(b.dataset.skllab){const r=itemRow(b.dataset.skllab);labAdd(b.dataset.skllab,r?r[0]:"");toast("Štítek přidán – vytisknete ho v sekci Štítky");render();return}
+});
 document.addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b||S.module!=="stitky")return;
   if(b.dataset.labadd){const r=itemRow(b.dataset.labadd);labAdd(b.dataset.labadd,r?r[0]:"");toast("Přidáno: "+(r?r[0]:b.dataset.labadd));const sc=$(".labres")?.scrollTop||0;render();const l=$(".labres");if(l)l.scrollTop=sc;return}
@@ -2327,7 +2386,7 @@ function ofreeHits(v){const box=$("#ofreeHits");if(!box)return;
 document.addEventListener("input",e=>{
   if(e.target.id==="ofree"){clearTimeout(freeT);const v=e.target.value.trim();freeT=setTimeout(()=>ofreeHits(v),300)}
   if(e.target.dataset&&(e.target.dataset.vn!=null||e.target.dataset.vq!=null||e.target.id==="ofree")){ovarsSync();const i=e.target.dataset.vq??e.target.dataset.vn;if(i!=null&&S.current&&S.current!=="__free__"){const v=S.ovars&&S.ovars[+i];const sp=document.querySelector(`[data-vks="${i}"]`);if(v&&sp)sp.textContent=vksTxt(S.current,v)}return}
-  if(e.target.id==="code"&&(S.module==="dodaci"||S.module==="objednavky"||S.module==="inventura")){
+  if(e.target.id==="code"&&(S.module==="dodaci"||S.module==="objednavky"||S.module==="inventura"||S.module==="sklad")){
     clearTimeout(liveT);const v=e.target.value.trim();
     liveT=setTimeout(()=>{
       if(v.length<2||/^[\d+ěščřžýáíé=.\-]+$/.test(v)){if(S.results||S.notFound){S.results=null;S.notFound=null;render()}return}
