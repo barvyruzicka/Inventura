@@ -1330,19 +1330,19 @@ function dlCzInfo(){const z=S.dl.cz;if(!z)return "";
   if(!z.on)return `<div class="warnbox">Automatické předávání do Cézaru je vypnuté (tabulka → menu Tukan → Dodáky → Cézar).</div>`;
   return `<p class="hint" style="margin:0">Dodáky se do Cézaru předávají samy každou hodinu jako výdejky${z.at?` · naposledy ${esc(z.at)}`:""}. Fakturuje se hromadně v Cézaru.</p>`}
 function viewDlList(){
-  const F={wait:dlWait,fak:dlFak,vyf:r=>r[14]==="Vyfakturováno",cz:r=>dlInCz(r),vse:()=>true};
+  const F={wait:dlWait,fak:dlFak,vyf:r=>r[14]==="Vyfakturováno",fir:dlNasi,vse:()=>true};
   if(!F[S.dfilt])S.dfilt="wait";
   let rows=S.dl.rows.filter(F[S.dfilt]);
   const dq=S.dfilt==="vse"?norm(S.dlq):"";
   if(dq){const ws=dq.split(/\s+/);const hit=new Set(rows.filter(r=>{const t=norm(r[1]+" "+r[5]+" "+r[6]+" "+r[12]+" "+r[13]+" "+r[3]);return ws.every(w=>t.includes(w))}).map(r=>r[1]));rows=rows.filter(r=>hit.has(r[1]))}
-  const nW=dlOpenCount(), nF=new Set(S.dl.rows.filter(dlFak).map(r=>r[4])).size, nC=new Set(S.dl.rows.filter(dlInCz).map(r=>r[1])).size;
+  const nW=dlOpenCount(), nF=new Set(S.dl.rows.filter(dlFak).map(r=>r[4])).size, nC=new Set(S.dl.rows.filter(dlNasi).map(r=>r[1])).size;
   const bez=[...new Set(S.dl.rows.filter(r=>r[17]==="bez IČ").map(r=>r[1]))];
-  let h=`<section class="panel"><div class="chips">${[["wait","Čeká na Cézar",nW],["fak","K fakturaci",nF],["vyf","Vyfakturováno",null],["cz","V Cézaru",nC],["vse","Vše",null]].map(([k,l,c])=>`<button type="button" class="chip" data-dfilt="${k}" aria-pressed="${S.dfilt===k}">${l}${c!=null?` (${c})`:""}</button>`).join("")}</div>
+  let h=`<section class="panel"><div class="chips">${[["wait","Čeká na Cézar",nW],["fak","K fakturaci",nF],["vyf","Vyfakturováno",null],["fir","Firemní",nC],["vse","Vše",null]].map(([k,l,c])=>`<button type="button" class="chip" data-dfilt="${k}" aria-pressed="${S.dfilt===k}">${l}${c!=null?` (${c})`:""}</button>`).join("")}</div>
     ${dlCzInfo()}
     ${bez.length?`<div class="warnbox">Bez IČ odběratele – do Cézaru je zapište ručně (CSV u dodáku): <b>${bez.map(esc).join(", ")}</b></div>`:""}
     ${S.dfilt==="fak"?`<p class="hint" style="margin:0">Nevyfakturované dodáky podle firem (počet v závorce = firmy). U firmy si stáhněte <b>PDF dodáků s podpisy</b> jako přílohu k faktuře a po vyfakturování dejte <b>Vyfakturováno</b>.</p>`:""}
     ${S.dfilt==="vyf"?`<p class="hint" style="margin:0">Vyfakturované dodáky s číslem faktury z Cézaru (označují se samy každou hodinu).</p>`:""}
-    ${S.dfilt==="cz"?`<p class="hint" style="margin:0">Dodáky předané do Cézaru za posledních 90 dní. Starší najdete pod „Vše“.</p>`:""}
+    ${S.dfilt==="fir"?`<p class="hint" style="margin:0">Výdeje pro vlastní potřebu firmy (BL Růžička) s účelem – nefakturují se. Za posledních 90 dní, starší najdete pod „Vše“.</p>`:""}
     ${S.dfilt==="vse"?`<input type="search" id="dlq" placeholder="Hledat: číslo DL, firma, kdo převzal…" value="${esc(S.dlq)}" aria-label="Hledat dodák" autocomplete="off"><p class="hint" style="margin:0">${S.dl.all?"Celá historie dodáků.":"Načítám celou historii…"}</p>`:""}</section>`;
   if(!S.dl.loaded)return h+`<section class="panel"><p class="hint" style="margin:0">Načítám dodací listy…</p></section>`;
   const byOdb=new Map();dlGroups(rows).forEach(g=>{const k=g[0][4];if(!byOdb.has(k))byOdb.set(k,[]);byOdb.get(k).push(g)});
