@@ -350,7 +350,7 @@ async function loadCatalog(){
     if(!res.ok){connFail(res);if(res.err&&res.err!=="key")S.catError=res.err;render();return}
     connOk(); newGen(res.gen);
     S.alias=res.alias||[]; S.editori=res.editori||[]; S.cenari=res.cenari||[]; store.set("alias",S.alias); store.set("editori",S.editori); store.set("cenari",S.cenari); setCatalog(res.rows); S.catState=res.rows.length?"ok":"empty"; S.catError=null; S.catAt=res.at||""; S.catLocked=!!res.locked; S.admins=res.admins||[]; S.inv=res.inv||null;
-    store.set("catalog",res.rows.map(r=>r.slice(0,8)));
+    store.set("catalog",res.rows.map(r=>r.slice(0,9)));
   }catch(e){connFail();if(!S.catalog.length)S.catState="error"}
   render();
 }
@@ -1774,6 +1774,7 @@ document.addEventListener("click",e=>{
 /* ---------- Oprava karty zboží (název, čárový kód) → zapíše se i do Cézaru ---------- */
 const smiOpravit=()=>(S.editori||store.get("editori",[])||[]).includes(S.name);
 const smiCenu=()=>(S.cenari||store.get("cenari",[])||[]).includes(S.name);
+const cenaEq=(a,b)=>Math.abs((+a||0)-(+b||0))<0.005;
 const cenaIn=v=>v===""||v==null||!(+v>0)?"":String(Math.round(+v*100)/100).replace(".",",");
 function kartaBtn(r){return r&&smiOpravit()?`<button type="button" class="chip" data-kedit="${esc(r[2])}" style="align-self:flex-start;margin-top:6px">✎ Opravit název / kód${smiCenu()?" / cenu":""}</button>`:""}
 function kartaAssignBtn(code){return code&&smiOpravit()?`<button class="btn" type="button" data-kassign="${esc(code)}">Přiřadit tento kód ke zboží…</button>`:""}
@@ -1801,6 +1802,9 @@ function kartaRender(){
       ${r&&k.ean!==(r[1]||"")?`<div class="hint">Teď v Cézaru: ${r[1]?esc(r[1]):"bez kódu"}${r[1]?" – starý kód v Cézaru přestane platit":""}</div>`:""}
       ${smiCenu()?`<label>Prodejní cena PC-A s DPH (Kč)<input type="text" id="kCena" value="${esc(k.cena||"")}" inputmode="decimal" autocomplete="off"></label>
       ${r&&k.cena!==cenaIn(r[5])?`<div class="hint">Teď v Cézaru: ${r[5]!==""&&+r[5]>0?esc(fmtKc(r[5])):"bez ceny"}</div>`:""}
+      ${r&&r.length>8?`<label>Cena v e-shopu PC-B s DPH (Kč)<input type="text" id="kCenaB" value="${esc(k.same?(k.cena||""):(k.cenab||""))}" inputmode="decimal" autocomplete="off"${k.same?" disabled":""}></label>
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="kSame" ${k.same?"checked":""} style="width:22px;height:22px"> Stejná jako v obchodě (PC-A)</label>
+      ${!k.same&&k.cenab!==cenaIn(r[8])||k.same&&!cenaEq(r[5],r[8])?`<div class="hint">Teď v e-shopu: ${+r[8]>0?esc(fmtKc(r[8])):"bez ceny"}</div>`:""}`:""}
       ${k.big?`<div class="warnbox">Cena se mění o <b>${esc(k.big)}</b>. Je to opravdu správně? (Hlídáme překlep, např. 870 místo 87.)</div>`:""}`:""}
       ${k.dup?`<div class="warnbox">Kód <b>${esc(k.ean)}</b> už má jiné zboží: <b>${esc(k.dup[0])}</b> ${esc(k.dup[1])}. Opravdu ho chcete dát i sem? Pak tam opravte i to druhé zboží.</div>`:""}
       ${k.err?`<div class="warnbox"><b>${esc(k.err)}</b></div>`:""}
@@ -1819,18 +1823,24 @@ async function kartaSave(){
   if(cIn)k.cena=cTxt===""?"":cenaIn(cNew);
   if(!k.nm){k.err="Název nesmí být prázdný.";kartaRender();return}
   if(k.ean&&!/^[0-9A-Za-z.\-]{3,40}$/.test(k.ean)){k.err="Kód obsahuje nepovolené znaky.";kartaRender();return}
-  if(r&&k.nm===r[0]&&k.ean===(r[1]||"")&&!cZm){k.err="Nic jste nezměnili.";kartaRender();return}
+  const bIn=$("#kCenaB"), bTxt=bIn&&!k.same?bIn.value.replace(/\s+/g,"").replace(/kč$/i,"").replace(",","."):"";
+  if(bIn)k.cenab=k.same?k.cena:(bTxt===""?"":cenaIn(Math.round(+bTxt*100)/100));
+  if(bIn&&!k.same&&bTxt!==""&&!(+bTxt>0&&+bTxt<1e6)){k.err="Cena v e-shopu musí být číslo větší než 0.";kartaRender();return}
+  const bNew=!bIn?0:k.same?(cNew||cOld):(bTxt===""?0:Math.round(+bTxt*100)/100), bOld=r?+r[8]||0:0, bZm=bIn&&bNew>0&&!cenaEq(bNew,bOld);
+  if(r&&k.nm===r[0]&&k.ean===(r[1]||"")&&!cZm&&!bZm){k.err="Nic jste nezměnili.";kartaRender();return}
   if(!k.ok){k.err="Zaškrtněte „Rozumím“ – oprava jde i do Cézaru.";kartaRender();return}
   if(cZm&&cOld>0){const pct=Math.round((cNew-cOld)/cOld*100);const big=Math.abs(pct)>30?`${pct>0?"+":""}${pct} % (z ${fmtKc(cOld)} na ${fmtKc(cNew)})`:"";
     if(big&&k.bigFor!==cNew){k.big=big;k.bigFor=cNew;kartaRender();return}}
+  if(bZm&&!k.same&&bOld>0){const pct=Math.round((bNew-bOld)/bOld*100);const big=Math.abs(pct)>30?`${pct>0?"+":""}${pct} % v e-shopu (z ${fmtKc(bOld)} na ${fmtKc(bNew)})`:"";
+    if(big&&k.bigForB!==bNew){k.big=big;k.bigForB=bNew;kartaRender();return}}
   k.busy=true;kartaRender();
-  let res;try{res=await apiPost({a:"karta_set",name:S.name,pin:S.pin,cis:k.cis,nm:k.nm,ean:k.ean,cena:cZm?cNew:"",force:k.dup?1:0})}catch(e){res={ok:false,err:"offline"}}
+  let res;try{res=await apiPost({a:"karta_set",name:S.name,pin:S.pin,cis:k.cis,nm:k.nm,ean:k.ean,cena:cZm?cNew:"",cenab:bZm?bNew:"",force:k.dup?1:0})}catch(e){res={ok:false,err:"offline"}}
   k.busy=false;
   if(!res.ok){
     if(res.err==="dup"&&!k.dup){k.dup=res.jiny;kartaRender();return}
     if(res.err==="pin"){kartaClose();logout("PIN už neplatí. Přihlaste se znovu.");return}
     k.err=res.err==="editor"?"Opravovat karty smí jen stálí lidé (Aťas, Dáša, Eva, Petra).":res.err==="cenar"?"Cenu smí měnit jen Aťas a Dáša.":res.err==="cena"?"Cena není platné číslo.":res.err==="offline"?"Nejde připojení – zkuste to znovu.":"Uložení se nepovedlo: "+res.err;kartaRender();return}
-  if(r&&!res.nic){if(res.old){S.alias=(S.alias||[]).concat([[res.old,k.cis]]);store.set("alias",S.alias)}r[0]=res.nm;r[1]=res.ean;if(res.cena!=null&&res.cena!==""){while(r.length<6)r.push("");r[5]=res.cena}setCatalog(S.catalog);store.set("catalog",S.catalog.map(x=>x.slice(0,8)))}
+  if(r&&!res.nic){if(res.old){S.alias=(S.alias||[]).concat([[res.old,k.cis]]);store.set("alias",S.alias)}r[0]=res.nm;r[1]=res.ean;if(res.cena!=null&&res.cena!==""){while(r.length<6)r.push("");r[5]=res.cena}if(res.cenab!=null&&res.cenab!==""&&r.length>8)r[8]=res.cenab;setCatalog(S.catalog);store.set("catalog",S.catalog.map(x=>x.slice(0,9)))}
   kartaClose();
   if(S.notFound&&k.ean===S.notFound){S.notFound=null;S.current=k.cis}
   render();
@@ -1838,13 +1848,19 @@ async function kartaSave(){
 }
 document.addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b)return;
-  if(b.dataset.kedit){e.stopPropagation();const r=itemRow(b.dataset.kedit);if(r)kartaOpen({cis:r[2],nm:r[0],ean:r[1]||"",cena:cenaIn(r[5])});return}
+  if(b.dataset.kedit){e.stopPropagation();const r=itemRow(b.dataset.kedit);if(r)kartaOpen({cis:r[2],nm:r[0],ean:r[1]||"",cena:cenaIn(r[5]),cenab:cenaIn(r[8]),same:r.length>8&&+r[5]>0&&cenaEq(r[5],r[8])});return}
   if(b.dataset.kassign){e.stopPropagation();kartaOpen({cis:"",ean:b.dataset.kassign});return}
   if(!b.closest("#kedit"))return;
   if(b.dataset.kclose){kartaClose();return}
-  if(b.dataset.kpick){const r=itemRow(b.dataset.kpick);if(r){S.kedit=Object.assign(S.kedit,{cis:r[2],nm:r[0],cena:cenaIn(r[5]),q:""});kartaRender();requestAnimationFrame(()=>{const el=$("#kEan");if(el)el.focus()})}return}
+  if(b.dataset.kpick){const r=itemRow(b.dataset.kpick);if(r){S.kedit=Object.assign(S.kedit,{cis:r[2],nm:r[0],cena:cenaIn(r[5]),cenab:cenaIn(r[8]),same:r.length>8&&+r[5]>0&&cenaEq(r[5],r[8]),q:""});kartaRender();requestAnimationFrame(()=>{const el=$("#kEan");if(el)el.focus()})}return}
   if(b.dataset.ksave){kartaSave();return}
 },true);
+/* „Stejná jako v obchodě“: e-shopová cena kopíruje PC-A */
+function kSync(){const k=S.kedit;if(!k)return;const v=id=>{const el=$("#"+id);return el?el.value:null};
+  if(v("kNm")!=null)k.nm=v("kNm");if(v("kEan")!=null)k.ean=v("kEan");if(v("kCena")!=null)k.cena=v("kCena");
+  if(v("kCenaB")!=null&&!k.same)k.cenab=v("kCenaB");const ok=$("#kOk");if(ok)k.ok=ok.checked}
+document.addEventListener("change",e=>{if(e.target.id==="kSame"&&S.kedit){kSync();S.kedit.same=e.target.checked;if(!S.kedit.same&&!S.kedit.cenab)S.kedit.cenab=S.kedit.cena;kartaRender()}});
+document.addEventListener("input",e=>{if(e.target.id==="kCena"&&S.kedit&&S.kedit.same){const b=$("#kCenaB");if(b)b.value=e.target.value}});
 document.addEventListener("input",e=>{if(e.target.id==="kQ"&&S.kedit){S.kedit.q=e.target.value;kartaRender();const el=$("#kQ");if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length)}}});
 document.addEventListener("keydown",e=>{if(S.kedit&&e.key==="Escape")kartaClose();if(S.kedit&&e.key==="Enter"&&(e.target.id==="kNm"||e.target.id==="kEan")){e.preventDefault();e.stopPropagation()}},true);
 
