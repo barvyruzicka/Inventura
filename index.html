@@ -1110,6 +1110,7 @@ function sokPanel(){
   const top=f&&f.blocked?`<div class="warnbox"><b>Prohlížeč zablokoval nové okno.</b> Povolte pro Tukan vyskakovací okna (ikona v adresním řádku) a klepněte znovu.</div>`
     :f&&!f.done?`<div class="warnbox"><b>Vkládám do košíku u Sokratesu ${f.i} / ${n}…</b> Nechte obě okna otevřená, nic neklikejte.</div>`
     :f&&f.done?`<div class="warnbox"><b>Hotovo – zboží je ve vašem košíku u Sokratesu</b> (otevřel se v novém okně). Zkontrolujte ho a objednávku odešlete. Potom tady dejte <b>Vše objednáno</b>.</div>`
+    :r.server?`<div class="warnbox"><b>Košík u Sokratesu je připravený.</b> Otevřete B2B Sokrates na kterémkoli počítači nebo telefonu a přihlaste se – košík se načte sám. (Když už přihlášený jste a košík je prázdný, odhlaste se a znovu přihlaste.) Zkontrolujte ho a objednávku odešlete sami. Potom tady dejte <b>Vše objednáno</b>.</div>`
     :`<div class="warnbox"><b>Seznam je připravený.</b> Musíte být v tomto prohlížeči přihlášený do e-shopu Sokrates. Pak klepněte na <b>Vložit vše do košíku</b> – otevře se okno Sokratesu a položky se do něj vloží samy (asi 3 s na položku). Objednávka se NEODEŠLE.</div>`;
   return `${top}
     <div class="list">${r.items.map(x=>`<div class="li" style="cursor:default"><span class="n">${esc(x.vn||x.nm)}</span><span class="q">${x.ok?fmt(x.ks)+" ks":"–"}</span>
@@ -1117,7 +1118,7 @@ function sokPanel(){
     ${(r.navic||[]).map(x=>`<div class="li" style="cursor:default"><span class="n">${esc(x.n)}</span><span class="q">${fmt(x.ks)} ks</span><span class="s">už bylo v košíku · ${esc(x.cena||"")}</span></div>`).join("")}</div>
     <p style="margin:6px 0 0">Celkem bez DPH: <b>${esc(r.celkem||"?")}</b>${r.doprava?` · doprava ${esc(r.doprava)}`:""}${r.skipped?` · vynecháno ${r.skipped} pol.`:""}</p>
     ${bad.length?`<div class="warnbox">${bad.length} pol. se nepodařilo vložit – doplňte je v e-shopu ručně.</div>`:""}
-    <div class="oacts">${n&&!(f&&!f.done&&!f.blocked)?`<button class="btn${f&&f.done?"":" primary"}" type="button" data-sokfill="1">${f&&f.done?"Vložit znovu":"Vložit vše do košíku ("+n+" pol.)"}</button>`:""}<a class="btn${f&&f.done?" primary":""}" href="${esc(r.url)}" target="sokrates" rel="noopener">Otevřít košík u Sokratesu ↗</a><button class="btn" type="button" data-sokclose="1">Zavřít</button></div>`;
+    <div class="oacts">${r.server?`<a class="btn primary" href="${esc(r.url)}" target="sokrates" rel="noopener">Otevřít košík u Sokratesu ↗</a>`:""}${n&&!(f&&!f.done&&!f.blocked)?`<button class="btn${f&&f.done||r.server?"":" primary"}" type="button" data-sokfill="1">${f&&f.done?"Vložit znovu":r.server?"Košík je prázdný? Vložit z tohoto prohlížeče":"Vložit vše do košíku ("+n+" pol.)"}</button>`:""}${r.server?"":`<a class="btn${f&&f.done?" primary":""}" href="${esc(r.url)}" target="sokrates" rel="noopener">Otevřít košík u Sokratesu ↗</a>`}<button class="btn" type="button" data-sokclose="1">Zavřít</button></div>`;
 }
 /* Košík Sokratesu patří k přihlášení v prohlížeči → položky vloží prohlížeč uživatele: jedno okno, postupně odkazy „add“, nakonec košík. */
 function sokFill(){
