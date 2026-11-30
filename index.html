@@ -2393,7 +2393,8 @@ document.addEventListener("input",e=>{
   if(e.target.id==="code"&&(S.module==="dodaci"||S.module==="objednavky"||S.module==="inventura"||S.module==="sklad")){
     clearTimeout(liveT);const v=e.target.value.trim();
     liveT=setTimeout(()=>{
-      if(v.length<2||/^[\d+ěščřžýáíé=.\-]+$/.test(v)){if(S.results||S.notFound){S.results=null;S.notFound=null;render()}return}
+      if(v.length<2||(/^[\d+ěščřžýáíé=.\-]+$/.test(v)&&!/^\d{2,6}$/.test(v)&&!/^\d{3}-\d{0,3}(\.\d{0,2})?$/.test(v))){   /* krátké číslo (odstín 4007) a číslo zboží 596-14… hledat hned; dlouhé číslo = EAN ze čtečky, čeká na Enter */
+      if(S.results||S.notFound){S.results=null;S.notFound=null;render()}return}
       S.query=v;S.results=searchText(v);S.choices=null;S.notFound=S.results.length?null:v;S.current=null;render();
     },350);
   }if(e.target.id==="ovq"){S.ovQuery=e.target.value;clearTimeout(ovT);ovT=setTimeout(render,250)}
