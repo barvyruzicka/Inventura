@@ -795,6 +795,7 @@ function sklCard(cis){
     </div>
     ${S.ord.loaded?(open.length?`<div class="warnbox">${open.map(o=>`${o[10]==="Zapsáno"?"Zapsáno k objednání":"Objednáno"} u <b>${esc(o[3])}</b>: ${fmt(o[7])} ${esc(o[8])}${o[9]?" ("+esc(o[9])+")":""} · ${esc(o[2])} ${dmy(o[1])}`).join("<br>")}</div>`:`<p class="hint" style="margin:0">V objednávkách teď není.</p>`):""}
     <button class="btn" type="button" data-sklobj="${esc(cis)}">Zapsat do objednávky…</button>
+    ${(()=>{const d=dlDraft(),live=d.odb&&(d.items.length||d.oprava);return `<button class="btn" type="button" data-skldl="${esc(cis)}">${live?`Na dodací list pro ${esc(d.odbN||d.odb)}`:"Na dodací list…"}</button>`})()}
     <button class="btn" type="button" data-skllab="${esc(cis)}">${lab?`Štítek už je v tisku (${fmt(lab.q)}) – přidat další`:"Přidat štítek do tisku"}</button>
     ${S.cam?`<button class="btn primary" type="button" id="resume">Skenovat další</button>`:""}
   </section>`;
@@ -1819,7 +1820,7 @@ document.addEventListener("keydown",e=>{if(S.kedit&&e.key==="Escape")kartaClose(
 function goModule(m){
   if(S.cam)camStop();
   S.module=["inventura","objednavky","dodaci","stitky","faktury","sklad"].includes(m)?m:"home";
-  S.current=null;S.choices=null;S.results=null;S.notFound=null;S.query="";
+  S.current=null;S.dlPending=null;S.choices=null;S.results=null;S.notFound=null;S.query="";
   if(S.module==="objednavky"){S.ofix="";S.oview="add";loadOrders()}
   if(S.module==="dodaci"){S.dview="new";S.dprint=null;S.dlDone=null;S.dq="";dlResetEmpty();loadDl();loadOdb()}
   if(S.module==="stitky")labPdfPreload();
@@ -2247,6 +2248,9 @@ window.addEventListener("afterprint",()=>{document.body.classList.remove("labpri
 document.addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b||S.module!=="sklad")return;
   if(b.dataset.sklobj){const c=b.dataset.sklobj;if(S.cam)camStop();goModule("objednavky");S.ofix="*";pick(c);return}
+  if(b.dataset.skldl){const c=b.dataset.skldl;if(S.cam)camStop();goModule("dodaci");S.dstep="items";
+    if(dlDraft().odb){S.current=c;render();window.scrollTo(0,0);requestAnimationFrame(()=>{const q=$("#qty");if(q){q.focus();q.select()}})}
+    else{S.dlPending=c;render();toast("Vyberte firmu – zboží se pak otevře samo.")}return}
   if(b.dataset.skllab){const r=itemRow(b.dataset.skllab);labAdd(b.dataset.skllab,r?r[0]:"");toast("Štítek přidán – vytisknete ho v sekci Štítky");render();return}
 });
 document.addEventListener("click",e=>{
@@ -2304,7 +2308,7 @@ document.addEventListener("click",async e=>{
   if(b.dataset.sokclose){S.sok=null;render();return}
   if(b.dataset.sokfill){sokFill();return}
   if(b.dataset.supact){supAction(b.dataset.supact,b.dataset.sup,b);return}
-  if(b.dataset.dodb){const d=dlDraft(),o=odbOf(b.dataset.dodb);d.odb=b.dataset.dodb;d.odbN=o?o[1]:"";dlSaveDraft();S.dq="";S.current=null;render();window.scrollTo(0,0);return}
+  if(b.dataset.dodb){const d=dlDraft(),o=odbOf(b.dataset.dodb);d.odb=b.dataset.dodb;d.odbN=o?o[1]:"";dlSaveDraft();S.dq="";S.current=S.dlPending||null;S.dlPending=null;render();window.scrollTo(0,0);return}
   if(b.dataset.dview){if(S.cam)camStop();S.dview=b.dataset.dview;S.dprint=null;S.dsel=null;S.dconf=null;if(S.dview==="new"){S.dlDone=null;dlResetEmpty()}render();window.scrollTo(0,0);return}
   if(b.dataset.dfilt){S.dfilt=b.dataset.dfilt;S.dsel=null;S.dconf=null;render();if(S.dfilt==="vse"&&!S.dl.all)loadDl();return}
   if(b.dataset.dsel){S.dsel=S.dsel===b.dataset.dsel?null:b.dataset.dsel;S.dconf=null;render();return}
