@@ -1755,7 +1755,7 @@ function kartaRender(){
   if(!box){box=document.createElement("div");box.id="kedit";box.style.cssText="position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:16px";document.body.appendChild(box)}
   const k=S.kedit, r=k.cis?itemRow(k.cis):null;
   let h=`<section class="panel" style="max-width:560px;width:100%;margin-top:4vh"><h2 style="margin:0">Oprava karty v Cézaru</h2>
-    <div class="warnbox"><b>Pozor – tohle není hra.</b> Oprava se zapíše přímo do karty zboží v <b>Cézaru</b> (pokladna, doklady, faktury) a uvidí ji všichni. Opravujte jen, když si jste jistí. Každá oprava se ukládá i s vaším jménem.</div>`;
+    <div class="warnbox"><b>Změna se zapíše do Cézaru</b> – platí pak i na pokladně a v dokladech. Ukládá se s vaším jménem.</div>`;
   if(!k.cis){
     const hits=k.q?searchText(k.q).slice(0,30):[];
     h+=`<p style="margin:0">Kód <b class="code">${esc(k.ean)}</b> přiřadit ke zboží – najděte ho:</p>
