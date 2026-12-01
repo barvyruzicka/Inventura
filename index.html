@@ -999,7 +999,10 @@ function viewOrdList(){
       <div class="oacts">
         ${S.ofilt==="zap"&&n==="Viton"?`<button class="btn primary" type="button" data-supact="vit" data-sup="${esc(n)}"${S.vit&&S.vit.busy?" disabled":""}>Připravit objednávku ve Vitonu</button>`:""}
         ${S.ofilt==="zap"&&n==="Sokrates"?`<button class="btn primary" type="button" data-supact="sok" data-sup="${esc(n)}"${S.sok&&S.sok.busy?" disabled":""}>Připravit košík u Sokratesu</button>`:""}
-        ${S.ofilt==="zap"?(how==="Cézar"?`<button class="btn" type="button" data-supact="csv" data-sup="${esc(n)}">Uložit pro Cézar</button>`:`<button class="btn" type="button" data-supact="copy" data-sup="${esc(n)}">Kopírovat seznam</button>`)
+        ${S.ofilt==="zap"&&how==="Cézar"?(()=>{const nov=g.filter(r=>r[4]&&!r[13]).length,cz=[...new Set(g.filter(r=>r[13]).map(r=>r[13]))];
+          return (nov?`<button class="btn primary" type="button" data-supact="cz" data-sup="${esc(n)}"${S.ozBusy?" disabled":""}>${S.ozBusy===n?"Zakládám…":S.oconf==="cz|"+n?`Opravdu? Založit v Cézaru (${nov} pol.)`:`Založit objednávku v Cézaru (${nov})`}</button>`:"")
+            +(cz.length?`<span class="hint" style="align-self:center">V Cézaru: <b>${cz.map(esc).join(", ")}</b> – zkontrolujte a odešlete e-mailem</span>`:"")})():""}
+        ${S.ofilt==="zap"?(how==="Cézar"?`<button class="btn" type="button" data-supact="csv" data-sup="${esc(n)}">Uložit soubor pro Cézar</button>`:`<button class="btn" type="button" data-supact="copy" data-sup="${esc(n)}">Kopírovat seznam</button>`)
           +(si[2]?`<a class="btn" href="${esc(si[2])}" target="_blank" rel="noopener">Otevřít B2B ↗</a>`:"")
           +`<button class="btn" type="button" data-supact="allobj" data-sup="${esc(n)}">${S.oconf==="allobj|"+n?"Opravdu? Klepněte znovu":"Vše objednáno"}</button>`:""}
         ${S.ofilt!=="vse"?`<button class="btn danger" type="button" data-supact="alldel" data-sup="${esc(n)}">${S.oconf==="alldel|"+n?`Opravdu smazat ${g.length} pol.?`:"Smazat celou objednávku"}</button>`:""}
@@ -1014,7 +1017,7 @@ function viewOrdList(){
 function ordRow(r){
   const sel=S.osel===r[0];
   let h=`<button type="button" class="li${sel?" sel":""}" data-oid="${esc(r[0])}"><span class="n">${esc(r[5])}</span><span class="q">${fmt(r[7])} ${esc(r[8])}</span>
-    <span class="s">${balKs(r)?`<b>${esc(balKs(r).slice(3))}</b> · `:""}${r[4]?esc(r[4])+" · ":""}${r[9]?`<b>${esc(r[9])}</b> · `:""}${esc(r[2])} ${dmy(r[1])}${S.ofilt==="vse"?` · <span class="stag ${OST[r[10]]}">${esc(r[10])}</span>`:""}${r[10]!=="Zapsáno"?` · ${esc(r[10]).toLowerCase()} ${dmy(r[11])} (${esc(r[12])})`:""}</span></button>`;
+    <span class="s">${balKs(r)?`<b>${esc(balKs(r).slice(3))}</b> · `:""}${r[4]?esc(r[4])+" · ":""}${r[9]?`<b>${esc(r[9])}</b> · `:""}${esc(r[2])} ${dmy(r[1])}${S.ofilt==="vse"?` · <span class="stag ${OST[r[10]]}">${esc(r[10])}</span>`:""}${r[10]!=="Zapsáno"?` · ${esc(r[10]).toLowerCase()} ${dmy(r[11])} (${esc(r[12])})`:""}${r[13]&&r[10]==="Zapsáno"?` · <span class="stag obj">v Cézaru ${esc(r[13])} – čeká na odeslání</span>`:""}</span></button>`;
   if(sel){
     const id=esc(r[0]);
     h+=`<div class="oacts">
@@ -1146,6 +1149,23 @@ async function supAction(act,sup,b){
   if(act==="allobj"||act==="alldod"){
     if(S.oconf!==act+"|"+sup){S.oconf=act+"|"+sup;render();return}
     ordSet(g.map(r=>r[0]),{stav:act==="allobj"?"Objednáno":"Dodáno"},`${sup}: ${g.length} pol. ${act==="allobj"?"objednáno":"dodáno"}`);return;
+  }
+  if(act==="cz"){
+    if(S.ozBusy)return;
+    if(S.oconf!=="cz|"+sup){S.oconf="cz|"+sup;render();return}
+    S.oconf=null;
+    const ok=g.filter(r=>r[4]&&!r[13]), bez=g.filter(r=>!r[4]).length, bal=ok.filter(r=>r[8]==="bal"&&!kpcFor(r[4],r[9])).length;
+    const items=ok.map(r=>({id:r[0],cis:r[4],q:Math.round(r[7]*(r[8]==="bal"?kpcFor(r[4],r[9])||1:1)*1000)/1000,note:String(r[9]||"")}));
+    S.ozBusy=sup;render();
+    try{const r=await ordPost({a:"ord_cz",sup,items});
+      S.ord.rows.forEach(x=>{if(items.some(i=>i.id===x[0]))x[13]=r.cislo});
+      toast(`Objednávka ${r.cislo} pro ${r.dod} bude v Cézaru do 10 minut (Vydané objednávky). Zkontrolujte ji a odešlete e-mailem – Tukan ji pak sám označí jako objednanou.`+(bal?` · ${bal} pol. v baleních bez počtu ks – zkontrolujte množství`:"")+(bez?` · ${bez} pol. bez kódu dopište ručně`:""),10000);
+    }catch(err){if(err.message==="pin"){}
+      else if(err.message==="ic"||err.message==="ic2")toast(`Nevím jistě, která firma v Cézaru je „${sup}“. V Google tabulce v listu Dodavatelé doplňte u ní sloupec IČ – nebo zatím použijte „Uložit soubor pro Cézar“.`,9000);
+      else if(err.message==="nic")toast("Tyto položky už v Cézaru jsou.");
+      else toast("Nepodařilo se. Zkontrolujte připojení, nebo použijte „Uložit soubor pro Cézar“.")}
+    finally{S.ozBusy=null;render();loadOrders()}
+    return;
   }
   if(act==="csv"){
     const ok=g.filter(r=>r[4]), bal=ok.filter(r=>r[8]==="bal"&&!kpcFor(r[4],r[9])), skip=g.length-ok.length;
