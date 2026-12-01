@@ -1247,7 +1247,7 @@ function viewDlNew(){
   let h=`<section class="panel">
     <div class="ofixbar"><span style="min-width:0"><small>Dodací list pro${o[7]?" · podpis povinný":""}</small><b>${esc(o[1])}</b></span><button type="button" class="btn" id="dodbChange">Změnit</button></div>`;
   if(S.dstep==="finish"){
-    h+=`</section><section class="panel"><h2>Položky (${d.items.length})</h2><div class="list">${d.items.map(x=>`<div class="li" style="cursor:default"><span class="n">${esc(x.nm)}</span><span class="q">${fmt(x.qty)}</span><span class="s">${esc(x.cis||"bez kódu")}${x.note?" · "+esc(x.note):""}</span></div>`).join("")}</div></section>
+    h+=`</section><section class="panel"><h2>Položky (${d.items.length})</h2><div class="list">${d.items.map(x=>`<div class="li" style="cursor:default"><span class="n">${esc(x.nm)}</span><span class="q">${fmt(x.qty)}</span><span class="s">${esc(x.cis||"bez kódu")}${x.note?" · "+esc(x.note):""}${x.cena?` · <b>${esc(fmtKc(x.cena))}/ks</b>`:""}</span></div>`).join("")}</div></section>
     <section class="panel"><h2>Převzetí</h2>
       <label class="row" style="justify-content:space-between;gap:10px"><span>Datum dodacího listu</span><input type="date" id="ddat" value="${esc(d.datum||todayIso())}" max="${todayIso()}" style="font:600 17px/1.2 var(--f-ui);padding:9px 10px;border-radius:8px;border:1.5px solid var(--line);background:var(--bg);color:var(--fg)"></label>
       ${d.datum&&d.datum!==todayIso()?`<div class="warnbox">Dodací list bude mít datum <b>${esc(d.datum.split("-").reverse().map(x=>+x).join(". "))}</b>, ne dnešní.</div>`:""}
@@ -1275,7 +1275,7 @@ function viewDlNew(){
   if(S.current)h+=dlCard(S.current);
   h+=`<section class="panel"><div class="row" style="justify-content:space-between"><h2>Na dodacím listu</h2><span class="hint">${d.items.length} pol.</span></div>
     ${d.oprava?`<div class="warnbox">Oprava zrušeného dodáku <b>${esc(d.oprava)}</b> – upravte položky, dokončete a nechte znovu podepsat. Uloží se pod novým číslem.</div>`:""}
-    ${d.items.length?`<div class="list">${d.items.map((x,i)=>`<button type="button" class="li" data-ditem="${i}"><span class="n">${esc(x.nm)}</span><span class="q">${fmt(x.qty)}</span><span class="s">${esc(x.cis||"bez kódu")}${x.cis?skladTxt(itemRow(x.cis)):""}${x.note?" · <b>"+esc(x.note)+"</b>":""}</span></button>`).join("")}</div>
+    ${d.items.length?`<div class="list">${d.items.map((x,i)=>`<button type="button" class="li" data-ditem="${i}"><span class="n">${esc(x.nm)}</span><span class="q">${fmt(x.qty)}</span><span class="s">${esc(x.cis||"bez kódu")}${x.cis?skladTxt(itemRow(x.cis)):""}${x.note?" · <b>"+esc(x.note)+"</b>":""}${x.cena?` · <b>${esc(fmtKc(x.cena))}/ks</b>`:""}</span></button>`).join("")}</div>
       <button class="btn primary big" type="button" id="dlFinish">Dokončit dodací list</button>
       <button class="btn danger" type="button" id="dlDiscard">${S.dconf==="discard"?"Opravdu zahodit celý rozpracovaný dodák?":"Zahodit rozpracovaný dodák"}</button>`
     :`<p class="hint" style="margin:0">Naskenujte nebo vyhledejte zboží, které si firma odnáší, a zadejte počet.</p>`}</section>`;
@@ -1289,13 +1289,16 @@ function dlLi(i){const r=S.catalog[i];const x=dlDraft().items.find(y=>y.cis===r[
 function dlCard(key){
   const free=key==="__free__"||key.startsWith("#"), r=free?null:itemRow(key), d=dlDraft();
   const ex=key.startsWith("#")?d.items[+key.slice(1)]:d.items.find(y=>y.cis===key&&!free);
+  const rc=r||(ex&&ex.cis?itemRow(ex.cis):null);
   return `<section class="panel flash" id="card">
     ${free&&!ex?`<h2>Zboží bez kódu</h2><input type="text" id="ofree" placeholder="Název zboží" aria-label="Název zboží" autocomplete="off"><div id="ofreeHits"></div>`
-      :`<div><p class="item-name">${esc(ex?ex.nm:(r?r[0]:key))}</p><div class="code">${esc(ex&&!ex.cis?"bez kódu":key)}${r&&r[1]?" · EAN "+esc(r[1]):""}${r?esc(catInfo(r,true)):""}</div>${kartaBtn(r)}</div>`}
+      :`<div><p class="item-name">${esc(ex?ex.nm:(r?r[0]:key))}</p><div class="code">${esc(ex?(ex.cis||"bez kódu"):key)}${r&&r[1]?" · EAN "+esc(r[1]):""}${r?esc(catInfo(r,true)):""}</div>${kartaBtn(r)}</div>`}
     ${ex?`<div class="warnbox">Už je na dodacím listu: <b>${fmt(ex.qty)}</b>. Zadejte nový počet.</div>`:""}
     <form id="dlForm" style="display:flex;flex-direction:column;gap:8px" autocomplete="off">
       <div class="qty"><button type="button" class="btn" data-step="-1" aria-label="Méně">−</button><input type="text" inputmode="decimal" id="qty" value="${ex?fmt(ex.qty):1}" aria-label="Počet" enterkeyhint="done"><button type="button" class="btn" data-step="1" aria-label="Více">+</button></div>
       <input type="text" id="onote" placeholder="Poznámka (odstín, balení…)" aria-label="Poznámka" value="${ex?esc(ex.note||""):""}">
+      <label style="display:flex;align-items:center;gap:8px;justify-content:space-between"><span>Cena za ${esc(rc&&rc[4]||"kus")} s DPH${rc&&+rc[5]>0?` <span class="hint">(Cézar ${esc(fmtKc(rc[5]))})</span>`:""}</span><input type="text" id="dcena" inputmode="decimal" autocomplete="off" style="max-width:140px;text-align:right" value="${esc(ex&&ex.cena?cenaIn(ex.cena):(rc&&+rc[5]>0?cenaIn(rc[5]):""))}" placeholder="Kč" aria-label="Cena za kus s DPH"></label>
+      <p class="hint" style="margin:0">Cenu přepište jen když se liší (např. autobarva podle ceny na výrobku) – jinak ji spočítá Cézar.</p>
       <button class="btn primary big" type="submit">${ex?"Uložit nový počet":"Přidat na dodací list"}</button>
       ${ex?`<button class="btn danger" type="button" id="dlRemove">Odebrat z dodacího listu</button>`:""}
       ${S.cam?`<button class="btn" type="button" id="resume">Zrušit a skenovat dál</button>`:""}
@@ -1305,11 +1308,16 @@ function dlSubmitItem(){
   const d=dlDraft(), key=S.current; if(!key)return;
   const q=parseQ($("#qty").value); if(isNaN(q)||q<=0){toast("Zadejte počet");return}
   const note=($("#onote")?.value||"").trim();
+  const cTxt=($("#dcena")?.value||"").replace(/\s+/g,"").replace(/kč$/i,"").replace(",",".");
+  if(cTxt!==""&&!(+cTxt>0&&+cTxt<1e6)){toast("Cena musí být číslo větší než 0");return}
+  const cr=key.startsWith("#")?null:itemRow(key), cAll=cTxt===""?0:Math.round(+cTxt*100)/100;
+  /* posílá se jen cena, která se liší od Cézaru (u zboží bez kódu vždy, když je zadaná) */
+  const cena=cAll>0&&!(cr&&+cr[5]>0&&cenaEq(cAll,cr[5]))?cAll:0;
   let ex=key.startsWith("#")?d.items[+key.slice(1)]:(key!=="__free__"?d.items.find(y=>y.cis===key):null);
-  if(ex){ex.qty=q;ex.note=note;toast(`Změněno: ${ex.nm} · ${fmt(q)}`)}
+  if(ex){ex.qty=q;ex.note=note;const er=ex.cis?itemRow(ex.cis):null;ex.cena=cAll>0&&!(er&&+er[5]>0&&cenaEq(cAll,er[5]))?cAll:0;toast(`Změněno: ${ex.nm} · ${fmt(q)}`)}
   else{const free=key==="__free__", r=free?null:itemRow(key);
     const nm=free?($("#ofree").value.trim()):(r?r[0]:key); if(!nm){toast("Napište název zboží");return}
-    d.items.push({cis:free?"":key,nm,ean:free?(S.freeEan||""):(r&&r[1]||""),qty:q,note});toast(`Přidáno: ${nm} · ${fmt(q)}`)}
+    d.items.push({cis:free?"":key,nm,ean:free?(S.freeEan||""):(r&&r[1]||""),qty:q,note,cena});toast(`Přidáno: ${nm} · ${fmt(q)}`+(cena?` · ${fmtKc(cena)}`:""))}
   dlSaveDraft(); S.freeEan=""; S.current=null; S.query=""; S.resetCode=true; afterSave();
 }
 /* --- podpis --- */
@@ -1383,7 +1391,7 @@ function dlRowHtml(g){
   let h=`<button type="button" class="li${sel?" sel":""}" data-dsel="${esc(c)}"><span class="n">${esc(c)} · ${dmy(r[2])}</span><span class="q" style="font-size:15px">${g.length} pol.</span>
     <span class="s">${dlStag(r)} · ${esc(r[3])}${r[12]?" · převzal "+esc(r[12]):""}${r[13]?" · <b>"+esc(r[13])+"</b>":""}</span></button>`;
   if(sel){
-    h+=`<div class="list" style="padding-left:10px">${g.map(x=>`<div class="li" style="cursor:default"><span class="n">${esc(x[8])}</span><span class="q">${fmt(x[10])}</span><span class="s">${esc(x[7]||"bez kódu")}${x[11]?" · "+esc(x[11]):""}</span></div>`).join("")}</div>
+    h+=`<div class="list" style="padding-left:10px">${g.map(x=>`<div class="li" style="cursor:default"><span class="n">${esc(x[8])}</span><span class="q">${fmt(x[10])}</span><span class="s">${esc(x[7]||"bez kódu")}${x[11]?" · "+esc(x[11]):""}${+x[19]>0?` · <b>${esc(fmtKc(x[19]))}/ks</b>`:""}</span></div>`).join("")}</div>
     <div class="oacts">
       <button class="btn" type="button" data-dprint="${esc(c)}">Zobrazit / tisk</button>
       ${r[14]==="Vystaveno"?`<button class="btn" type="button" data-dlact="Vyfakturováno" data-c="${esc(c)}">Vyfakturováno</button>`:r[14]==="Vyfakturováno"?`<button class="btn" type="button" data-dlact="Vystaveno" data-c="${esc(c)}">Vrátit na nevyfakturované</button>`:""}
@@ -1459,7 +1467,7 @@ async function dlOprava(c,g){
   S.dconf=null;const r=g[0];
   try{const res=await ordPost({a:"dl_set",cisla:[c],stav:"Zrušeno"});
     const dt=new Date(r[2]),iso=dt.getFullYear()+"-"+String(dt.getMonth()+1).padStart(2,"0")+"-"+String(dt.getDate()).padStart(2,"0");
-    S.dd={id:uid(),odb:r[4],odbN:r[5],items:g.map(x=>({cis:x[7]||"",nm:x[8],ean:x[9]||"",qty:x[10],note:x[11]||""})),prevzal:r[12]||"",pozn:r[13]||"",datum:iso===todayIso()?"":iso,oprava:c};
+    S.dd={id:uid(),odb:r[4],odbN:r[5],items:g.map(x=>({cis:x[7]||"",nm:x[8],ean:x[9]||"",qty:x[10],note:x[11]||"",cena:+x[19]||0})),prevzal:r[12]||"",pozn:r[13]||"",datum:iso===todayIso()?"":iso,oprava:c};
     dlSaveDraft();SIG.pts=[];
     S.dl.rows=S.dl.rows.filter(x=>x[1]!==c);S.dsel=null;S.dview="new";S.dstep="items";S.dlDone=null;S.current=null;
     toast(res.vCezaru&&res.vCezaru.length?`${c} zrušen – v Cézaru smažte výdejku ${c}! Opravte položky a nechte znovu podepsat.`:`${c} zrušen – opravte položky a nechte znovu podepsat.`);
