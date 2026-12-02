@@ -2511,6 +2511,31 @@ async function start(){
   loadDl(); loadSmeny(); if(S.module==="dodaci")loadOdb(); if(S.module==="stitky")labPdfPreload();
 }
 start();
+/* stažení prstem dolů (nahoře na stránce) = načíst čerstvou verzi Tukanu; jen v nainstalované aplikaci (v Chromu to umí prohlížeč sám) */
+(function(){
+  if(!matchMedia("(display-mode: standalone)").matches||!("ontouchstart" in window))return;
+  const el=document.createElement("div");el.className="noprint";
+  el.style.cssText="position:fixed;left:50%;top:0;z-index:9999;transform:translate(-50%,-60px);background:var(--surface);color:var(--fg);border:1.5px solid var(--line);border-radius:20px;padding:8px 16px;font:600 14px/1 var(--f-ui);box-shadow:0 2px 10px rgba(0,0,0,.25);pointer-events:none;transition:transform .15s";
+  document.body.appendChild(el);
+  let y0=null,d=0;const LIM=110;
+  document.addEventListener("touchstart",e=>{
+    y0=null;d=0;if(e.touches.length!==1||window.scrollY>0)return;
+    if(e.target.closest("canvas,input,textarea,select,#cambox,.dls,[data-noptr]"))return;
+    for(let n=e.target;n&&n!==document.body;n=n.parentElement){if(n.scrollTop>0)return}
+    y0=e.touches[0].clientY;
+  },{passive:true});
+  document.addEventListener("touchmove",e=>{
+    if(y0==null)return;d=e.touches[0].clientY-y0;
+    if(d<=0||window.scrollY>0){el.style.transform="translate(-50%,-60px)";return}
+    const t=Math.min(d,LIM*1.3)/2;el.textContent=d>=LIM?"↻ Pusťte – načte se nová verze":"↓ Táhněte pro obnovení";
+    el.style.transform="translate(-50%,"+(t-20)+"px)";
+  },{passive:true});
+  document.addEventListener("touchend",()=>{
+    if(y0!=null&&d>=LIM&&!S.dsaving){el.textContent="↻ Načítám…";try{dlSaveDraft()}catch(x){}setTimeout(()=>location.reload(),150)}
+    else el.style.transform="translate(-50%,-60px)";
+    y0=null;d=0;
+  },{passive:true});
+})();
 if("serviceWorker" in navigator&&location.protocol==="https:"){window.addEventListener("load",()=>{navigator.serviceWorker.register("sw.js").catch(()=>{})})}
 </script>
 </body>
