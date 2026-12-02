@@ -186,8 +186,8 @@ h1 .logo{width:30px;height:30px;border-radius:6px;background:#fff;flex:none}
 .dls .sig{display:flex;flex-direction:column}
 .dls .sigimg{height:34mm;display:flex;align-items:flex-end;justify-content:center;border-bottom:1px solid #111}
 .dls .sigimg img{max-height:33mm;max-width:100%}
-/* razítko ve skutečné velikosti: šířka cca 72 mm (obrázek 700 × 310 px; skutečné razítko změřeno 23. 11.) – na mobilu RAZ_MM_H */
-.dls .sigimg img.raz{height:32mm;max-height:none;width:auto;max-width:100%}
+/* razítko ve skutečné velikosti: šířka cca 55 mm (obrázek 700 × 310 px; změřeno na výtisku 2. 12.) – na mobilu RAZ_MM_H */
+.dls .sigimg img.raz{height:24.5mm;max-height:none;width:auto;max-width:100%}
 .dls .sigimg svg{width:100%;height:30mm}
 .dls .foot{font-size:10px;color:#666;text-align:center}
 .dls.a4{font-size:13.5px}.dls.a4 .boxes{grid-template-columns:1fr 1fr!important}.dls.a4 .doc{text-align:right!important}.dls.a4 .logo{width:235px}
@@ -1214,7 +1214,7 @@ const UCELY=["Úklid prodejny","Údržba a opravy","Balení a expedice","Vzorky 
 const sigReq=c=>{const o=odbOf(c);return !!(o&&o[7])};
 function odbOf(c){return S.odb.rows.find(r=>r[0]===c)||null}
 function dlGroups(rows){const m=new Map();rows.forEach(r=>{if(!m.has(r[1]))m.set(r[1],[]);m.get(r[1]).push(r)});return [...m.values()]}
-function dlOpenCount(){return new Set(S.dl.rows.filter(r=>r[14]==="Vystaveno"&&typeof r[17]!=="number").map(r=>r[1])).size}
+function dlOpenCount(){return new Set(S.dl.rows.filter(r=>r[14]==="Vystaveno"&&!dlInCz(r)).map(r=>r[1])).size}
 let dlBusy=false,odbBusy=false;
 async function loadDl(){
   if(!API||!S.name||dlBusy)return; dlBusy=true;
@@ -1238,7 +1238,7 @@ function viewDlNew(){
   const d=dlDraft();
   if(S.dlDone){const x=S.dlDone;return `<section class="panel"><h2>Dodací list uložen</h2>
     <p class="hello" style="margin:0">${esc(x.cislo)}</p><p style="margin:0"><b>${esc(x.odbN)}</b> · ${x.n} pol.${x.prevzal?" · převzal "+esc(x.prevzal):""}</p>
-    <p class="hint" style="margin:0">Do Cézaru se jako výdejka předá sám zhruba do 15 minut.</p>
+    <p class="hint" style="margin:0">Do Cézaru se jako výdejka předá sám, nejpozději do hodiny. Vytisknout ho můžete hned.</p>
     <button class="btn primary big" type="button" data-dprint="${esc(x.cislo)}">Tisk / PDF dodáku</button><button class="btn" type="button" id="dlNext">Nový dodací list</button></section>`}
   if(!d.odb){
     const q=norm(S.dq||""); let list, title;
@@ -1357,14 +1357,14 @@ async function dlSaveDoc(){
   finally{S.dsaving=false}
 }
 /* --- seznam --- */
-/* r[17] = předání do Cézaru: číslo (čas) = je v Cézaru jako výdejka, "bez IČ" = zapsat ručně, "" = čeká */
-const dlInCz=r=>typeof r[17]==="number"||r[14]==="Vyfakturováno";
+/* r[17] = předání do souboru pro Cézar (čas), "bez IČ" = zapsat ručně, "" = čeká; r[20] = potvrzeno – výdejka je opravdu v Cézaru (export 06) */
+const dlInCz=r=>+r[20]>0||r[14]==="Vyfakturováno";
 const dlWait=r=>r[14]==="Vystaveno"&&!dlInCz(r);
 const dlNasi=r=>String(r[6]||"").replace(/\D/g,"")===FIRMA.ico, dlFak=r=>r[14]==="Vystaveno"&&!dlNasi(r);
 function dlCzInfo(){const z=S.dl.cz;if(!z)return "";
   if(z.stop)return `<div class="warnbox">Probíhá inventura – dodáky se do Cézaru předají až po jejím ukončení.</div>`;
   if(!z.on)return `<div class="warnbox">Automatické předávání do Cézaru je vypnuté (tabulka → menu Tukan → Dodáky → Cézar).</div>`;
-  return `<p class="hint" style="margin:0">Dodáky se do Cézaru předávají samy zhruba do 15 minut jako výdejky${z.at?` · naposledy ${esc(z.at)}`:""}. Fakturuje se hromadně v Cézaru.</p>`}
+  return `<p class="hint" style="margin:0">Dodáky se do Cézaru předávají samy nejpozději do hodiny jako výdejky (štítek „v Cézaru“ až když je Cézar opravdu má)${z.at?` · naposledy ${esc(z.at)}`:""}. Fakturuje se hromadně v Cézaru.</p>`}
 function viewDlList(){
   const F={wait:dlWait,fak:dlFak,vyf:r=>r[14]==="Vyfakturováno",fir:dlNasi,vse:()=>true};
   if(!F[S.dfilt])S.dfilt="wait";
@@ -1393,7 +1393,7 @@ function viewDlList(){
   }
   return h;
 }
-function dlStag(r){return r[14]==="Vyfakturováno"?`<span class="stag dod">vyfakturováno${r[18]?" · faktura "+esc(r[18]):""}</span>`:dlInCz(r)?`<span class="stag dod">v Cézaru${typeof r[17]==="number"?" "+dmy(r[17]):""}</span>`:r[17]==="bez IČ"?`<span class="stag zap">bez IČ – zapsat ručně</span>`:`<span class="stag obj">čeká na Cézar</span>`}
+function dlStag(r){return r[14]==="Vyfakturováno"?`<span class="stag dod">vyfakturováno${r[18]?" · faktura "+esc(r[18]):""}</span>`:dlInCz(r)?`<span class="stag dod">v Cézaru ${dmy(r[20])}</span>`:r[17]==="bez IČ"?`<span class="stag zap">bez IČ – zapsat ručně</span>`:typeof r[17]==="number"?`<span class="stag obj">předáno – čeká na Cézar</span>`:`<span class="stag obj">čeká na Cézar</span>`}
 function dlRowHtml(g){
   const r=g[0], c=r[1], sel=S.dsel===c, adm=(S.dl.admins||[]).includes(S.name);
   let h=`<button type="button" class="li${sel?" sel":""}" data-dsel="${esc(c)}"><span class="n">${esc(c)} · ${dmy(r[2])}</span><span class="q" style="font-size:15px">${g.length} pol.</span>
@@ -1508,7 +1508,7 @@ function saveBlob(blob,name,title){
 }
 /* Dodací list pro tisk z mobilu – kreslí se přímo do obrázku A4 (200 dpi) se skutečnými rozměry v mm.
    Nahrazuje html2canvas (na starším Androidu rozhazoval mezery v textu). Razítko: RAZ_MM_H mm na výšku. */
-const RAZ_MM_H=32;
+const RAZ_MM_H=24.5;
 function dlLoadImg(src){return new Promise(r=>{if(!src)return r(null);const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=src})}
 async function dlCanvasPages(c,sigSvg){
   const sv=sigSvg!==undefined?sigSvg:S.sigSvg;
