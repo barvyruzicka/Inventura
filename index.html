@@ -1455,7 +1455,7 @@ async function dlPdfFirma(odb){
     const pdf=new window.jspdf.jsPDF({unit:"mm",format:"a4",compress:true}),loc=store.get("dlsig",{});let first=true,bez=[];
     for(const c of cs){
       let sv=loc[c];
-      if(sv==null){try{const u=API+(API.includes("?")?"&":"?")+new URLSearchParams({k:KEY,a:"dl_sig",c});const x=await (await fetch(u,{cache:"no-store"})).json();sv=x.ok?(x.sig||""):""}catch(e){sv=""}}
+      if(sv==null){try{const u=API+(API.includes("?")?"&":"?")+new URLSearchParams({k:KEY,a:"dl_sig",dl:c});const x=await (await fetch(u,{cache:"no-store"})).json();sv=x.ok?(x.sig||""):""}catch(e){sv=""}}
       if(!sv)bez.push(c);
       const pages=await dlCanvasPages(c,sv);
       pages.forEach(cv=>{if(!first)pdf.addPage();first=false;pdf.addImage(cv.toDataURL("image/jpeg",0.9),"JPEG",0,0,210,297)});
@@ -1608,7 +1608,7 @@ function viewDlPrint(){
   const r=g[0], o=odbOf(r[4])||[r[4],r[5],r[6],"","","",""];
   if(S.sigFor!==c){S.sigFor=c;const loc=store.get("dlsig",{})[c];S.sigSvg=loc||null;S.sigErr="";
     if(!loc){const ac=window.AbortController?new AbortController():null, tm=setTimeout(()=>ac&&ac.abort(),20000);
-      const u=API+(API.includes("?")?"&":"?")+new URLSearchParams({k:KEY,a:"dl_sig",c});
+      const u=API+(API.includes("?")?"&":"?")+new URLSearchParams({k:KEY,a:"dl_sig",dl:c});
       fetch(u,{cache:"no-store",signal:ac?ac.signal:undefined}).then(r=>r.json()).then(x=>{clearTimeout(tm);if(S.dprint!==c||S.sigFor!==c)return;
         if(x.ok)S.sigSvg=x.sig||"";else S.sigErr=x.err||"chyba";render()})
       .catch(e=>{clearTimeout(tm);if(S.dprint===c&&S.sigFor===c){S.sigErr=e&&e.name==="AbortError"?"tabulka neodpověděla do 20 s":"bez spojení";render()}})}}
