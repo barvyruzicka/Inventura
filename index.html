@@ -2505,6 +2505,13 @@ setInterval(()=>{
   S.oopen.clear();S.osel=null;S.oconf=null;if(S.vit&&S.vit.res)S.vit=null;if(S.sok&&S.sok.res)S.sok=null;
   if(S.module==="objednavky"&&S.oview==="list"){render();window.scrollTo(0,0)}
 },15000);
+/* totéž u dodacích listů: rozkliknuté firmy a dodáky se po 2 minutách bez dotyku samy sbalí (ne při tisku) */
+setInterval(()=>{
+  if((!S.dopen.size&&!S.dsel)||Date.now()-S.oAct<OSBAL_MS||S.dprint||S.dlPdfBusy)return;
+  const a=document.activeElement;if(a&&/INPUT|TEXTAREA/.test(a.tagName)&&a.closest("#main"))return;
+  S.dopen.clear();S.dsel=null;S.dconf=null;
+  if(S.module==="dodaci"&&S.dview==="list"){render();window.scrollTo(0,0)}
+},15000);
 document.addEventListener("visibilitychange",()=>{if(document.hidden)S.oHid=Date.now();else if(S.oHid&&Date.now()-S.oHid>OSBAL_MS){S.oAct=0}});
 let started=false;
 async function start(){
