@@ -292,7 +292,7 @@ let KEY=URLP.get("k")||store.get("k","");
 if(URLP.get("api")){store.set("api",API);store.set("k",KEY)}
 
 const S={
-  module:modFromHash(), dview:"new", dstep:"items", dfilt:"wait", dsel:null, dconf:null, dq:"", dprint:null, dl:{rows:[],use:{},loaded:false}, odb:store.get("odb",null)||{rows:[],loaded:false,t:0}, oview:"add", omsel:new Map(), omulti:false, skmulti:false, ofilt:"zap", oopen:new Set(), dopen:new Set(), dlq:"", osel:null, oconf:null, ord:{sup:[],rows:[],map:{},loaded:false}, osup:null, ounit:"ks", ofix:"", ochange:false, view:"scan", area:store.get("area","OBCHOD"), name:(store.get("user",null)||{}).name||"", pin:(store.get("user",null)||{}).pin||"", fast:store.get("fast",false),
+  module:modFromHash(), dview:"new", dstep:"items", dfilt:"wait", dsel:null, dconf:null, dq:"", dprint:null, dl:{rows:[],use:{},loaded:false}, odb:store.get("odb",null)||{rows:[],loaded:false,t:0}, oview:"add", omsel:new Map(), omulti:false, skmulti:false, ofilt:"zap", oopen:new Set(), dopen:new Set(), dlq:"", osel:null, oconf:null, ord:{sup:[],rows:[],map:{},loaded:false}, osup:null, ounit:"ks", ofix:"*", ochange:false, view:"scan", area:store.get("area","OBCHOD"), name:(store.get("user",null)||{}).name||"", pin:(store.get("user",null)||{}).pin||"", fast:store.get("fast",false),
   people:null, loginName:"", loginMode:"pick", loginMsg:"", newPin:null,
   dev:store.get("dev",null),
   conn:API?"connecting":"none", lastOk:0,
@@ -852,8 +852,8 @@ function viewOrdAdd(){
     const cnt=n=>S.ord.rows.filter(r=>r[10]==="Zapsáno"&&r[3]===n).length;
     return `<section class="panel"><h2>1. Od koho objednáváte?</h2>
       ${S.ord.loaded?"":`<p class="hint" style="margin:0">Načítám dodavatele…</p>`}
-      <div class="tiles">${sups.map(x=>`<button type="button" class="tile sup" data-ofix="${esc(x[0])}"><span><b>${esc(x[0])}</b><small>${esc(x[1])}${x[3]?" · "+esc(x[3]):""}</small></span><span class="go">${cnt(x[0])?`<span class="stag">${cnt(x[0])} k obj.</span> `:""}›</span></button>`).join("")}
-      <button type="button" class="tile sup" data-ofix="*" style="border-style:dashed"><span><b>Automaticky</b><small>Tukan zařadí zboží k dodavateli sám, nejasné dá do „Nezařazeno“</small></span><span class="go">›</span></button></div></section>`;
+      <div class="tiles"><button type="button" class="tile sup" data-ofix="*" style="border-style:dashed"><span><b>Automaticky (doporučeno)</b><small>Tukan zařadí zboží k dodavateli sám, nejasné dá do „Nezařazeno“</small></span><span class="go">›</span></button>${sups.map(x=>`<button type="button" class="tile sup" data-ofix="${esc(x[0])}"><span><b>${esc(x[0])}</b><small>${esc(x[1])}${x[3]?" · "+esc(x[3]):""}</small></span><span class="go">${cnt(x[0])?`<span class="stag">${cnt(x[0])} k obj.</span> `:""}›</span></button>`).join("")}
+</div></section>`;
   }
   const fx=S.ofix!=="*"?S.ofix:"";
   let h=`<section class="panel">
