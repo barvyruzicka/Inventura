@@ -350,7 +350,7 @@ async function loadCatalog(){
     if(!res.ok){connFail(res);if(res.err&&res.err!=="key")S.catError=res.err;render();return}
     connOk(); newGen(res.gen);
     S.alias=res.alias||[]; S.editori=res.editori||[]; S.cenari=res.cenari||[]; store.set("alias",S.alias); store.set("editori",S.editori); store.set("cenari",S.cenari); setCatalog(res.rows); S.catState=res.rows.length?"ok":"empty"; S.catError=null; S.catAt=res.at||""; S.catLocked=!!res.locked; S.admins=res.admins||[]; S.inv=res.inv||null;
-    store.set("catalog",res.rows.map(r=>r.slice(0,11)));
+    store.set("catalog",res.rows.map(r=>r.slice(0,12)));
   }catch(e){connFail();if(!S.catalog.length)S.catState="error"}
   render();
 }
@@ -1886,7 +1886,7 @@ async function kartaSave(){
     if(res.err==="dup"&&!k.dup){k.dup=res.jiny;kartaRender();return}
     if(res.err==="pin"){kartaClose();logout("PIN už neplatí. Přihlaste se znovu.");return}
     k.err=res.err==="editor"?"Opravovat karty smí jen stálí lidé (Aťas, Dáša, Eva, Petra).":res.err==="cenar"?"Cenu smí měnit jen Aťas a Dáša.":res.err==="cena"?"Cena není platné číslo.":res.err==="offline"?"Nejde připojení – zkuste to znovu.":"Uložení se nepovedlo: "+res.err;kartaRender();return}
-  if(r&&!res.nic){if(res.old){S.alias=(S.alias||[]).concat([[res.old,k.cis]]);store.set("alias",S.alias)}r[0]=res.nm;r[1]=res.ean;if(res.cena!=null&&res.cena!==""){while(r.length<6)r.push("");r[5]=res.cena}if(res.cenab!=null&&res.cenab!==""&&r.length>8)r[8]=res.cenab;setCatalog(S.catalog);store.set("catalog",S.catalog.map(x=>x.slice(0,11)))}
+  if(r&&!res.nic){if(res.old){S.alias=(S.alias||[]).concat([[res.old,k.cis]]);store.set("alias",S.alias)}r[0]=res.nm;r[1]=res.ean;if(res.cena!=null&&res.cena!==""){while(r.length<6)r.push("");r[5]=res.cena}if(res.cenab!=null&&res.cenab!==""&&r.length>8)r[8]=res.cenab;setCatalog(S.catalog);store.set("catalog",S.catalog.map(x=>x.slice(0,12)))}
   kartaClose();
   if(S.notFound&&k.ean===S.notFound){S.notFound=null;S.current=k.cis}
   render();
@@ -2261,13 +2261,13 @@ const LABP=(()=>{
 })();
 /* velikost balení z textu („0,7 kg“, „400 ml“, „2,5l“, „25 m“) → {v v základní jednotce, u: kg/l/m, txt} */
 function balParse(s){
-  const re=/(\d+(?:[.,]\d+)?)\s*(kg|g|l|ml|m)(?![a-zA-ZÀ-ž0-9])/gi;let m,last=null;
+  const re=/(\d+(?:[.,]\d+)?(?:\s*\+\s*\d+(?:[.,]\d+)?)?)\s*(kg|g|l|ml|m)(?![a-zA-ZÀ-ž0-9])/gi;let m,last=null;
   while((m=re.exec(String(s||""))))last=m;
   if(!last)return null;
-  let v=parseFloat(last[1].replace(",",".")),u=last[2].toLowerCase();
+  let v=last[1].split("+").reduce((a,x)=>a+parseFloat(x.trim().replace(",",".")),0),u=last[2].toLowerCase();
   if(!(v>0))return null;
   if(u==="g"){v/=1000;u="kg"}else if(u==="ml"){v/=1000;u="l"}
-  return {v,u,txt:last[1]+" "+last[2]};
+  return {v,u,txt:last[1].replace(/\s*\+\s*/g,"+")+" "+last[2]};
 }
 const fmtKc2=n=>Number(n).toLocaleString("cs-CZ",{minimumFractionDigits:2,maximumFractionDigits:2})+" Kč";
 /* údaje na štítek do prodejny pro jedno zboží */
@@ -2277,19 +2277,26 @@ function labPInfo(cis){
   const mjn=norm(mj).replace(/\./g,"");let jc="",jcs="",bal=null;
   let balTxt="";
   if(["kg","l","m"].includes(mjn)){balTxt="1 "+mjn;jc=cena?`cena za 1 ${mjn}`:"";}
-  else{bal=balParse(mp[1])||balParse(r?r[0]:"")||balParse(n);
+  else{
+    /* velikost balení: ručně zadaná > z Cézaru (koeficient měrné jednotky, „1 ks = 18 kg“) > z názvu; z názvu se bere (a z názvu vynechá) jen když sedí s Cézarem */
+    const mjK=r&&r[9]?String(r[9]).trim():"",kf=r&&+r[11]>0?+r[11]:0,un=norm(mjK).replace(/\./g,"");
+    const nb=balParse(r?r[0]:"")||balParse(n),man=balParse(mp[1]);
+    let cz=null;if(kf&&mjK){let v=kf,u=un;if(u==="g"){v/=1000;u="kg"}else if(u==="ml"){v/=1000;u="l"}cz={v,u,txt:String(Math.round(kf*1000)/1000).replace(".",",")+" "+mjK}}
+    if(man)bal=man;
+    else if(cz){bal=nb&&nb.u===cz.u&&Math.abs(nb.v-cz.v)<0.0005?Object.assign({},nb,{fromName:true}):cz}
+    else if(nb)bal=Object.assign({},nb,{fromName:true});
     if(bal){balTxt=bal.txt.replace(".",",").replace(/\s+/,"\u00a0").replace(/(\d)\u00a0?(kg|g|l|ml|m)$/i,"$1 $2");
       if(cena){jcs=`1 ${bal.u} = ${fmtKc2(cena/bal.v)}`;jc=`${balTxt} · ${jcs}`}}}
   /* měrná jednotka a měrná cena přímo z Cézaru (export 03) mají přednost před výpočtem z názvu */
   const mjC=r&&r[9]?String(r[9]).trim():"",mcC=r&&+r[10]>0?+r[10]:0;
   if(mjC&&mcC&&!["kg","l","m"].includes(mjn)){jcs=`1 ${mjC} = ${fmtKc2(mcC)}`;jc=(balTxt?balTxt+" · ":"")+jcs+" (Cézar)"}
   /* velikost balení se tiskne zvlášť vedle QR → z názvu z Cézaru se vynechá („Motip ACRYL RAL 1001 400ml“ → „… RAL 1001“); ručně upravený název se nemění */
-  const auto=bal&&S.lab.bezBal?labBezBal(r?r[0]:cis):(r?r[0]:cis);
+  const auto=bal&&bal.fromName&&S.lab.bezBal?labBezBal(r?r[0]:cis):(r?r[0]:cis);
   if(!mp[0])n=auto;
   return {cis,n,auto,mj,cena,jc,jcs,bal,balTxt,balRuc:mp[1]||""};
 }
 const labIsP=()=>S.lab.type==="prodejna";
-function labBezBal(name){const s=String(name||"");const re=/(\d+(?:[.,]\d+)?)\s*(kg|g|l|ml|m)(?![a-zA-ZÀ-ž0-9])/gi;let m,last=null;while((m=re.exec(s)))last=m;
+function labBezBal(name){const s=String(name||"");const re=/(\d+(?:[.,]\d+)?(?:\s*\+\s*\d+(?:[.,]\d+)?)?)\s*(kg|g|l|ml|m)(?![a-zA-ZÀ-ž0-9])/gi;let m,last=null;while((m=re.exec(s)))last=m;
   if(!last||/[^\s,.;)\]]/.test(s.slice(last.index+last[0].length)))return s;const t=(s.slice(0,last.index)+s.slice(last.index+last[0].length)).replace(/\s+([,.;\/-])?\s*$/,"").replace(/\s{2,}/g," ").trim();return t||s}
 function labPRows(){return (S.lab.pq||[]).filter(x=>x[1]>0)}
 /* společný seznam v tabulce: změny se posílají dávkou (vložení seznamu z Cézaru = jedno volání) */
@@ -2373,7 +2380,7 @@ function viewLabP(){
     return `<div class="labrow${x[1]>0?"":" off"}">
       <div class="labrow-top"><span class="code">${esc(c)} · ${i.cena?`<b style="color:var(--fg)">${esc(fmtKc(i.cena))}</b>`:`<b class="neg">bez ceny v Cézaru</b>`}${i.mj?" · "+esc(i.mj):""}</span><span class="labqty"><button type="button" class="btn" data-lab="pminus" data-c="${esc(c)}" aria-label="Méně">−</button><b>${fmt(x[1])}</b><button type="button" class="btn" data-lab="pplus" data-c="${esc(c)}" aria-label="Více">+</button><button type="button" class="btn" data-lab="pdel" data-c="${esc(c)}" aria-label="Odebrat">×</button></span></div>
       <div class="labname"><input type="text" id="labpn~${esc(c)}" data-labpn="${esc(c)}" value="${esc(i.n)}" title="V Cézaru: ${esc((itemRow(c)||[c])[0])}"${ed?' class="edited"':""} aria-label="Název na štítku"><button type="button" class="linkbtn" data-lab="preset" data-c="${esc(c)}"${ed?"":" hidden"} title="Vrátit název z Cézaru">původní</button></div>
-      ${jed?`<div class="hint">Prodává se na ${esc(i.mj)} – cena je rovnou za jednotku.</div>`:`<div class="labname"><input type="text" id="labpb~${esc(c)}" data-labpb="${esc(c)}" value="${esc(i.balRuc)}" placeholder="${i.bal&&!i.balRuc?"z názvu: "+esc(i.bal.txt):"balení, např. 0,7 kg"}" aria-label="Velikost balení" style="max-width:150px;font-size:15px;padding:7px 9px"><span class="hint" data-labjc="${esc(c)}">${esc(i.jc||"cena za jednotku: doplňte balení")}</span></div>`}
+      ${jed?`<div class="hint">Prodává se na ${esc(i.mj)} – cena je rovnou za jednotku.</div>`:`<div class="labname"><input type="text" id="labpb~${esc(c)}" data-labpb="${esc(c)}" value="${esc(i.balRuc)}" placeholder="${i.bal&&!i.balRuc?(i.bal.fromName?"z názvu: ":"z Cézaru: ")+esc(i.bal.txt):"balení, např. 0,7 kg"}" aria-label="Velikost balení" style="max-width:150px;font-size:15px;padding:7px 9px"><span class="hint" data-labjc="${esc(c)}">${esc(i.jc||"cena za jednotku: doplňte balení")}</span></div>`}
     </div>`}).join("");
   const n=labPRows().reduce((a,b)=>a+b[1],0);
   return `<div class="labgrid">
