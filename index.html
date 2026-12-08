@@ -1012,6 +1012,7 @@ function viewOrdList(){
     h+=`
       <div class="oacts">
         ${S.ofilt==="zap"&&n==="Viton"?`<button class="btn primary" type="button" data-supact="vit" data-sup="${esc(n)}"${S.vit&&S.vit.busy?" disabled":""}>Připravit objednávku ve Vitonu</button>`:""}
+        ${S.ofilt==="zap"&&n==="HET"?`<button class="btn primary" type="button" data-supact="het" data-sup="${esc(n)}">Připravit objednávku v HET B2B</button>`:""}
         ${S.ofilt==="zap"&&n==="Sokrates"?`<button class="btn primary" type="button" data-supact="sok" data-sup="${esc(n)}"${S.sok&&S.sok.busy?" disabled":""}>Připravit košík u Sokratesu</button>`:""}
         ${S.ofilt==="zap"&&how==="Cézar"?(()=>{const nov=g.filter(r=>r[4]&&!r[13]).length,cz=[...new Set(g.filter(r=>r[13]).map(r=>r[13]))];
           return (nov?`<button class="btn primary" type="button" data-supact="cz" data-sup="${esc(n)}"${S.ozBusy?" disabled":""}>${S.ozBusy===n?"Zakládám…":S.oconf==="cz|"+n?`Opravdu? Založit v Cézaru (${nov} pol.)`:`Založit objednávku v Cézaru (${nov})`}</button>`:"")
@@ -1023,6 +1024,7 @@ function viewOrdList(){
       </div>
       ${n==="Viton"&&S.vit?vitPanel():""}
       ${n==="Sokrates"&&S.sok?sokPanel():""}
+      ${n==="HET"&&S.het?hetPanel():""}
       <div class="list">${g.map(r=>ordRow(r)).join("")}</div></section>`;
   }
   if(!any)h+=`<section class="panel"><p class="hint" style="margin:0">${S.ofilt==="zap"?"Nic nečeká na objednání. Nové položky zapíšete v záložce Zapsat.":"Žádné položky."}</p></section>`;
@@ -1092,6 +1094,26 @@ function vitPanel(){
     <div class="oacts"><a class="btn primary" href="${esc(r.url)}" target="_blank" rel="noopener">Otevřít ve Vitonu ↗</a><button class="btn" type="button" data-vitclose="1">Zavřít</button></div>
     <p class="hint" style="margin:0">Když vás Viton při otevření odhlásí, přihlaste se znovu – objednávka tam zůstane mezi rozpracovanými.</p>`;
 }
+/* ---- HET: v HET B2B je přihlášení chráněné reCAPTCHA → objednávku založí záložka „Tukan → HET“ (het.js) v prohlížeči,
+   kde je člověk do HET přihlášený. Tukan jen předá seznam v adrese (#tukan=…, na server HET se neposílá). Nic se neodesílá. */
+const HET_BM="javascript:(function(){var s=document.createElement('script');s.src='https://barvyruzicka.github.io/Inventura/het.js?v='+Date.now();document.body.appendChild(s)})()";
+function hetRun(){
+  const rows=S.ord.rows.filter(r=>r[3]==="HET"&&r[10]==="Zapsáno");
+  if(!rows.length){toast("U HET teď nic nečeká na objednání.");return}
+  const d=new Date(), name=d.getDate()+"."+(d.getMonth()+1)+"."+String(d.getFullYear()).slice(2);
+  const items=rows.map(r=>({id:r[0],cis:r[4]||"",ean:r[6]||"",nm:r[5],q:r[7],u:r[8]==="bal"?"bal":"ks",note:r[9]||""}));
+  const url="https://b2b.het.cz/katalog/vsechno-zbozi/#tukan="+encodeURIComponent(JSON.stringify({v:1,t:Date.now(),name,items}));
+  window.open(url,"het");
+  S.het={n:rows.length,name};S.oopen.add("HET");render();
+}
+function hetPanel(){
+  const v=S.het;
+  return `<div class="warnbox"><b>Otevřel jsem HET B2B v novém okně</b> (${v.n} pol., objednávka ${esc(v.name)}). Když nejste přihlášený, přihlaste se.
+      Pak tam klepněte na záložku <b>Tukan → HET</b> – objednávka se založí a naplní sama. Odeslání je vždy na vás (v HET zvolte Dodávka HET). Potom tady dejte <b>Vše objednáno</b>.</div>
+    <p class="hint" style="margin:6px 0">Záložku přidáte jednou: zobrazte lištu záložek (Ctrl+Shift+B) a <b>přetáhněte na ni tento odkaz</b>:
+      <a href="${HET_BM}" class="btn" style="margin-left:4px" onclick="event.preventDefault();toast('Odkaz nepoužívejte klepnutím – přetáhněte ho myší na lištu záložek.')">Tukan → HET</a></p>
+    <div class="oacts"><button class="btn" type="button" data-supact="het" data-sup="HET">Otevřít HET znovu</button><button class="btn" type="button" data-hetclose="1">Zavřít</button></div>`;
+}
 /* ---- Sokrates: Tukan naplní KOŠÍK v e-shopu barvy-sokrates.eu (objednávku odešle člověk v e-shopu) ---- */
 const SOK_ERR={busy:"Košík u Sokratesu právě připravuje někdo jiný. Zkuste to za minutu.",prazdne:"U Sokratesu teď nic nečeká na objednání."};
 async function sokRun(){
@@ -1153,6 +1175,7 @@ function sokFill(){
 }
 async function supAction(act,sup,b){
   if(act==="vit"){vitRun();return}
+  if(act==="het"){hetRun();return}
   if(act==="sok"){sokRun();return}
   const g=S.ord.rows.filter(r=>r[3]===sup&&ordVis(r)&&r[10]===(act==="alldel"&&S.ofilt==="obj"?"Objednáno":"Zapsáno"));
   if(act==="alldel"){
@@ -2618,6 +2641,7 @@ document.addEventListener("click",async e=>{
   if(b.dataset.vitpick){const [id,vid]=b.dataset.vitpick.split("|");S.vit.pick[id]=vid;delete S.vit.skip[id];render();return}
   if(b.dataset.vitskip){const id=b.dataset.vitskip;S.vit.skip[id]=!S.vit.skip[id];if(S.vit.skip[id])delete S.vit.pick[id];render();return}
   if(b.dataset.vitclose){S.vit=null;render();return}
+  if(b.dataset.hetclose){S.het=null;render();return}
   if(b.dataset.sokpick){const [id,pid]=b.dataset.sokpick.split("|");S.sok.pick[id]={p:+pid,g:{}};delete S.sok.skip[id];render();return}
   if(b.dataset.sokg){const [id,g,val]=b.dataset.sokg.split("|");const pk=S.sok.pick[id]||(S.sok.pick[id]={p:(S.sok.need.find(x=>x.id===id)||{}).pid,g:{}});pk.g[g]=+val;delete S.sok.skip[id];render();return}
   if(b.dataset.sokskip){const id=b.dataset.sokskip;S.sok.skip[id]=!S.sok.skip[id];render();return}
