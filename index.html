@@ -350,7 +350,7 @@ async function loadCatalog(){
     if(!res.ok){connFail(res);if(res.err&&res.err!=="key")S.catError=res.err;render();return}
     connOk(); newGen(res.gen);
     S.alias=res.alias||[]; S.editori=res.editori||[]; S.cenari=res.cenari||[]; store.set("alias",S.alias); store.set("editori",S.editori); store.set("cenari",S.cenari); setCatalog(res.rows); S.catState=res.rows.length?"ok":"empty"; S.catError=null; S.catAt=res.at||""; S.catLocked=!!res.locked; S.admins=res.admins||[]; S.inv=res.inv||null;
-    store.set("catalog",res.rows.map(r=>r.slice(0,9)));
+    store.set("catalog",res.rows.map(r=>r.slice(0,11)));
   }catch(e){connFail();if(!S.catalog.length)S.catState="error"}
   render();
 }
@@ -475,7 +475,7 @@ function loadZXing(){
 function zxReaderFor(hard){
   const Z=window.ZXing; let r=hard?zxReaderHard:zxReader; if(r)return r;
   const hints=new Map(); if(hard)hints.set(Z.DecodeHintType.TRY_HARDER,true);
-  hints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.EAN_13,Z.BarcodeFormat.EAN_8,Z.BarcodeFormat.UPC_A,Z.BarcodeFormat.UPC_E,Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.CODE_39,Z.BarcodeFormat.ITF]);
+  hints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.EAN_13,Z.BarcodeFormat.EAN_8,Z.BarcodeFormat.UPC_A,Z.BarcodeFormat.UPC_E,Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.CODE_39,Z.BarcodeFormat.ITF,Z.BarcodeFormat.QR_CODE]);
   r=new Z.MultiFormatReader(); r.setHints(hints); if(hard)zxReaderHard=r; else zxReader=r; return r;
 }
 function zxDecode(cv,hard){
@@ -502,7 +502,7 @@ async function camStart(){
   CAM.track=CAM.stream.getVideoTracks()[0];
   try{const caps=CAM.track.getCapabilities&&CAM.track.getCapabilities();$("#torchBtn").hidden=!(caps&&caps.torch)}catch(e){}
   CAM.det=null;
-  if("BarcodeDetector" in window){try{const f=await BarcodeDetector.getSupportedFormats();const want=["ean_13","ean_8","upc_a","upc_e","code_128","code_39","itf"].filter(x=>f.includes(x));if(want.length)CAM.det=new BarcodeDetector({formats:want})}catch(e){}}
+  if("BarcodeDetector" in window){try{const f=await BarcodeDetector.getSupportedFormats();const want=["ean_13","ean_8","upc_a","upc_e","code_128","code_39","itf","qr_code"].filter(x=>f.includes(x));if(want.length)CAM.det=new BarcodeDetector({formats:want})}catch(e){}}
   if(!CAM.det){try{await loadZXing()}catch(e){toast("Nepodařilo se načíst čtečku kódů. Zkontrolujte internet.");camStop();return}}
   setCamText("Namiřte na čárový kód");
   clearTimeout(CAM.timer); tick();
@@ -548,6 +548,11 @@ function onCamCode(code){
   CAM.last=code;CAM.lastT=now;
   beep(); const box=$("#cambox"); box.classList.remove("hit"); void box.offsetWidth; box.classList.add("hit");
   const hits=lookupCode(code);
+  if(S.module==="stitky"){
+    if(hits.length===1){const r=S.catalog[hits[0]];labAdd(r[2],r[0]);const n=labIsP()?((S.lab.pq.find(x=>x[0]===r[2])||[])[1]||1):((S.lab.items.find(x=>x.cis===r[2])||{}).q||1);setCamText(`+1 · ${r[0]} (celkem ${fmt(n)})`);labRefreshP()}
+    else setCamText(hits.length?"Kód má víc položek – najděte zboží podle názvu":"Kód "+code+" není v seznamu");
+    return;
+  }
   if(S.fast&&S.module==="inventura"&&hits.length===1){
     const key=S.catalog[hits[0]][2];
     if(addQ(key,1)){S.current=key;S.choices=S.results=S.notFound=null;setCamText(`+1 · ${itemName(key)} (můj počet ${fmt(myQ(key))})`);render()}
@@ -616,7 +621,7 @@ function render(){
     :ord?[["add","Zapsat"],["list","Seznam"+(ordCount("Zapsáno")?` (${ordCount("Zapsáno")})`:"")]].map(([v,l])=>`<button type="button" data-oview="${v}" aria-current="${S.oview===v?"page":"false"}">${l}</button>`).join("")
     :dod?[["new","Nový dodák"+(dlDraft().items.length?` (${dlDraft().items.length})`:"")],["list","Seznam"+(dlOpenCount()?` (${dlOpenCount()})`:"")]].map(([v,l])=>`<button type="button" data-dview="${v}" aria-current="${S.dview===v&&!S.dprint?"page":"false"}">${l}</button>`).join(""):"";
   $("#areas").innerHTML=AREAS.map(a=>`<button type="button" data-area="${a.id}" aria-pressed="${a.id===S.area}"><i style="background:var(${a.c})"></i>${a.label}</button>`).join("");
-  $("#cambox").hidden=!(S.cam&&((S.view==="scan"&&inv)||(S.oview==="add"&&ord)||(dod&&S.dview==="new"&&!S.dprint&&S.dstep!=="finish"&&dlDraft().odb)||skl));
+  $("#cambox").hidden=!(S.cam&&((S.view==="scan"&&inv)||(S.oview==="add"&&ord)||(dod&&S.dview==="new"&&!S.dprint&&S.dstep!=="finish"&&dlDraft().odb)||skl||(lab&&labIsP())));
   renderStatus();
   const ae=document.activeElement, keep=ae&&ae.id; let sel=null; try{sel=keep&&ae.selectionStart}catch(e){}
   const vals={}, prevCard=S.renderedCard;
@@ -804,7 +809,8 @@ function sklCard(cis){
     ${S.ord.loaded?(open.length?`<div class="warnbox">${open.map(o=>`${o[10]==="Zapsáno"?"Zapsáno k objednání":"Objednáno"} u <b>${esc(o[3])}</b>: ${fmt(o[7])} ${esc(o[8])}${o[9]?" ("+esc(o[9])+")":""} · ${esc(o[2])} ${dmy(o[1])}`).join("<br>")}</div>`:`<p class="hint" style="margin:0">V objednávkách teď není.</p>`):""}
     <button class="btn" type="button" data-sklobj="${esc(cis)}">Zapsat do objednávky…</button>
     ${(()=>{const d=dlDraft(),live=d.odb&&(d.items.length||d.oprava);return `<button class="btn" type="button" data-skldl="${esc(cis)}">${live?`Na dodací list pro ${esc(d.odbN||d.odb)}`:"Na dodací list…"}</button>`})()}
-    <button class="btn" type="button" data-skllab="${esc(cis)}">${lab?`Štítek už je v tisku (${fmt(lab.q)}) – přidat další`:"Přidat štítek do tisku"}</button>
+    ${(()=>{const pr=(S.lab.pq||[]).find(x=>x[0]===cis);return `<button class="btn" type="button" data-skllabp="${esc(cis)}">${pr?`Štítek do prodejny už je v tisku (${fmt(pr[1])}) – přidat další`:"Štítek s cenou do prodejny"}</button>`})()}
+    <button class="btn" type="button" data-skllab="${esc(cis)}">${lab?`Skladový štítek už je v tisku (${fmt(lab.q)}) – přidat další`:"Skladový štítek (regál ve skladu)"}</button>
     ${S.cam?`<button class="btn primary" type="button" id="resume">Skenovat další</button>`:""}
   </section>`;
 }
@@ -1880,7 +1886,7 @@ async function kartaSave(){
     if(res.err==="dup"&&!k.dup){k.dup=res.jiny;kartaRender();return}
     if(res.err==="pin"){kartaClose();logout("PIN už neplatí. Přihlaste se znovu.");return}
     k.err=res.err==="editor"?"Opravovat karty smí jen stálí lidé (Aťas, Dáša, Eva, Petra).":res.err==="cenar"?"Cenu smí měnit jen Aťas a Dáša.":res.err==="cena"?"Cena není platné číslo.":res.err==="offline"?"Nejde připojení – zkuste to znovu.":"Uložení se nepovedlo: "+res.err;kartaRender();return}
-  if(r&&!res.nic){if(res.old){S.alias=(S.alias||[]).concat([[res.old,k.cis]]);store.set("alias",S.alias)}r[0]=res.nm;r[1]=res.ean;if(res.cena!=null&&res.cena!==""){while(r.length<6)r.push("");r[5]=res.cena}if(res.cenab!=null&&res.cenab!==""&&r.length>8)r[8]=res.cenab;setCatalog(S.catalog);store.set("catalog",S.catalog.map(x=>x.slice(0,9)))}
+  if(r&&!res.nic){if(res.old){S.alias=(S.alias||[]).concat([[res.old,k.cis]]);store.set("alias",S.alias)}r[0]=res.nm;r[1]=res.ean;if(res.cena!=null&&res.cena!==""){while(r.length<6)r.push("");r[5]=res.cena}if(res.cenab!=null&&res.cenab!==""&&r.length>8)r[8]=res.cenab;setCatalog(S.catalog);store.set("catalog",S.catalog.map(x=>x.slice(0,11)))}
   kartaClose();
   if(S.notFound&&k.ean===S.notFound){S.notFound=null;S.current=k.cis}
   render();
@@ -1910,7 +1916,7 @@ function goModule(m){
   S.current=null;S.dlPending=null;S.choices=null;S.results=null;S.notFound=null;S.query="";
   if(S.module==="objednavky"){S.ofix="";S.oview="add";loadOrders()}
   if(S.module==="dodaci"){S.dview="new";S.dprint=null;S.dlDone=null;S.dq="";dlResetEmpty();loadDl();loadOdb()}
-  if(S.module==="stitky")labPdfPreload();
+  if(S.module==="stitky"){labPdfPreload();labPLoad()}
   if(S.module==="sklad")loadOrders();
   if(S.module==="home")loadSmeny();
   const want=S.module==="home"?"":"#"+S.module;
@@ -2091,7 +2097,8 @@ function exportCsv(){
 /* ================= ŠTÍTKY ================= */
 /* Typy štítků: zatím regálový štítek na A4 samolepku dělenou na 4 díly (10,5 × 14,85 cm),
    4 × 12 štítků po 52,5 × 24,75 mm. Další typy se přidají do LAB_TYPES. */
-const LAB_TYPES=[{id:"regal",name:"Regálový štítek",desc:"A4 dělená na 4 díly · 48 štítků 52,5 × 24,75 mm · název + čárový kód"}];
+const LAB_TYPES=[{id:"prodejna",name:"Do prodejny (s cenou)",desc:"Obyčejný papír A4 · 24 štítků 60 × 33 mm · QR kód, název, číslo zboží, MJ, cena s DPH a cena za jednotku · seznam je společný pro všechny (telefon i PC)"},
+  {id:"regal",name:"Skladový regál",desc:"Samolepka A4 dělená na 4 díly · 48 štítků 52,5 × 24,75 mm · název + čárový kód · seznam jen v tomto zařízení"}];
 const LAB=(()=>{
   const C128=["212222", "222122", "222221", "121223", "121322", "131222", "122213", "122312", "132212", "221213", "221312", "231212", "112232", "122132", "122231", "113222", "123122", "123221", "223211", "221132", "221231", "213212", "223112", "312131", "311222", "321122", "321221", "312212", "322112", "322211", "212123", "212321", "232121", "111323", "131123", "131321", "112313", "132113", "132311", "211313", "231113", "231311", "112133", "112331", "132131", "113123", "113321", "133121", "313121", "211331", "231131", "213113", "213311", "213131", "311123", "311321", "331121", "312113", "312311", "332111", "314111", "221411", "431111", "111224", "111422", "121124", "121421", "141122", "141221", "112214", "112412", "122114", "122411", "142112", "142211", "241211", "221114", "413111", "241112", "134111", "111242", "121142", "121241", "114212", "124112", "124211", "411212", "421112", "421211", "212141", "214121", "412121", "111143", "111341", "131141", "114113", "114311", "411113", "411311", "113141", "114131", "311141", "411131", "211412", "211214", "211232", "2331112"];
   const G={pageW:210,pageH:297,cols:4,rows:12,cellW:52.5,cellH:24.75,side:2,barH:10,barBottom:3,module:0.27,minModule:0.19,bwr:0.05}; /* varianta J ze zkušebního archu 20. 11. 2026 – nejlépe čitelná po tisku */
@@ -2180,13 +2187,141 @@ const LAB=(()=>{
   return {pages,svg,encodable,layout,G};
 })();
 
-/* stav modulu: seznam ke tisku a upravené názvy si pamatuje tento počítač */
-S.lab={items:store.get("lab.items",[]),names:store.get("lab.names",{}),showNum:store.get("lab.num",true),usedQ:[],page:0,q:"",res:null,paste:false,type:"regal"};
+/* ===== Štítky do prodejny (od 8. 12. 2026): 60 × 33 mm, 3 × 8 = 24 na obyčejné A4, QR kód s číslem zboží,
+   název, číslo zboží + MJ, velká cena s DPH (PC-A z Cézaru), cena za jednotku (Kč/kg, Kč/l, Kč/m) a datum tisku.
+   Seznam k tisku je společný v Google tabulce (list „Štítky k tisku“), upravené názvy a balení v listu „Štítky úpravy“. */
+const LABP=(()=>{
+  const G={cols:3,rows:8,w:60,h:33,x0:15,y0:16.5,qr:14.5,pad:2};
+  const NF='"Barlow Condensed","Arial Narrow",sans-serif', TF='"Barlow",Arial,sans-serif';
+  const cv=document.createElement("canvas").getContext("2d");
+  const mm=(t,bold,pt)=>{cv.font=(bold?'700 100px '+NF:'500 100px '+TF);return cv.measureText(t).width/100*pt*0.35278};
+  const cut=(t,bold,pt,w)=>{if(mm(t,bold,pt)<=w)return t;while(t.length&&mm(t+"…",bold,pt)>w)t=t.slice(0,-1);return t+"…"};
+  const qrC=new Map();
+  function qr(text){
+    if(qrC.has(text))return qrC.get(text);
+    let m=null;
+    try{const d=document.createElement("div");const q=new QRCode(d,{text,width:64,height:64,correctLevel:QRCode.CorrectLevel.M});const o=q._oQRCode,n=o.getModuleCount();
+      m=[];for(let r=0;r<n;r++){const row=[];for(let c=0;c<n;c++)row.push(o.isDark(r,c));m.push(row)}}catch(e){m=null}
+    if(m)qrC.set(text,m);return m;
+  }
+  function pages(items){const q=[];items.forEach(it=>{for(let i=0;i<it.q;i++)q.push(it)});const out=[];for(let i=0;i<q.length;i+=24)out.push(q.slice(i,i+24));return out}
+  function wrapName(name,maxW,maxH,maxLines){
+    const w=String(name||"").trim().split(/\s+/).filter(Boolean);
+    for(let pt=14;pt>=7;pt-=0.5){
+      const L=pt*0.3528,step=L*1.08,maxL=Math.min(maxLines,Math.max(1,Math.floor((maxH-L)/step)+1));
+      const lines=[];let cur="",ok=true;
+      for(const x of w){const t=cur?cur+" "+x:x;if(mm(t,true,pt)<=maxW)cur=t;else{if(!cur){ok=false;break}lines.push(cur);cur=x;if(mm(cur,true,pt)>maxW){ok=false;break}}}
+      if(cur)lines.push(cur);
+      if(ok&&lines.length<=maxL)return {lines,pt};
+    }
+    const pt=7,lines=[];let cur="";
+    for(const x of w){const t=cur?cur+" "+x:x;if(mm(t,true,pt)<=maxW)cur=t;else{lines.push(cur||cut(x,true,pt,maxW));cur=cur?x:"";if(lines.length===maxLines)break}}
+    if(cur&&lines.length<maxLines)lines.push(cut(cur,true,pt,maxW));
+    if(lines.length===maxLines&&w.join(" ")!==lines.join(" "))lines[maxLines-1]=cut(lines[maxLines-1]+" …",true,pt,maxW);
+    return {lines,pt};
+  }
+  /* rozvržení jako staré štítky v prodejně: nahoře číslo zboží, uprostřed velký název, pod čarou QR · balení · velká cena,
+     pod cenou cena za jednotku (1 l = … Kč) */
+  function layout(slots,datum){
+    const ops=[],W=G.cols*G.w,H=G.rows*G.h;
+    for(let c=0;c<=G.cols;c++)ops.push({t:"l",x1:G.x0+c*G.w,y1:G.y0,x2:G.x0+c*G.w,y2:G.y0+H});
+    for(let r=0;r<=G.rows;r++)ops.push({t:"l",x1:G.x0,y1:G.y0+r*G.h,x2:G.x0+W,y2:G.y0+r*G.h});
+    slots.forEach((it,k)=>{
+      if(!it)return;
+      const x=G.x0+(k%G.cols)*G.w,y=G.y0+Math.floor(k/G.cols)*G.h,p=G.pad,R=x+G.w-p,cx=x+G.w/2;
+      ops.push({t:"t",x:x+p,y:y+3.9,s:it.cis,size:7.5,bold:false,a:"start"});
+      if(it.mj)ops.push({t:"t",x:R,y:y+3.9,s:"MJ "+it.mj,size:6.5,bold:false,a:"end",gray:true});
+      const top=y+5.2,bot=y+15.6,nm=wrapName(it.n,G.w-2*p,bot-top,2),L=nm.pt*0.3528,bh=L+(nm.lines.length-1)*L*1.08,b0=top+(bot-top-bh)/2+L*0.8;
+      nm.lines.forEach((ln,i)=>ops.push({t:"t",x:cx,y:b0+i*L*1.08,s:ln,size:nm.pt,bold:true,a:"middle"}));
+      ops.push({t:"l",x1:x+p,y1:y+16.6,x2:R,y2:y+16.6,dark:true});
+      const qs=12.6,qy=y+G.h-p-qs,m=qr(it.cis);
+      if(m){const n=m.length,s=qs/n;for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(m[r][c])ops.push({t:"r",x:x+p+c*s,y:qy+r*s,w:s+0.02,h:s+0.02})}
+      const mx=x+p+qs+1.6;
+      const cena=it.cena>0?(Number.isInteger(+it.cena)?fmtKc(it.cena):fmtKc2(it.cena)):"cena chybí";
+      const bal=it.balTxt||"";let bw=bal?mm(bal,true,10):0;
+      let cp=24;while(cp>12&&mm(cena,true,cp)>R-mx-(bw?bw+1.5:0))cp-=0.5;
+      ops.push({t:"t",x:R,y:y+27.4,s:cena,size:cp,bold:true,a:"end"});
+      if(bal)ops.push({t:"t",x:mx,y:y+25.6,s:cut(bal,true,10,Math.max(8,R-mx-mm(cena,true,cp)-1.5)),size:10,bold:true,a:"start"});
+      if(it.jcs)ops.push({t:"t",x:R,y:y+G.h-1.9,s:it.jcs,size:7.5,bold:false,a:"end"});
+      if(datum)ops.push({t:"t",x:mx,y:y+G.h-1.9,s:cut(datum,false,5,it.jcs?Math.max(6,R-mx-mm(it.jcs,false,7.5)-1.5):R-mx),size:5,bold:false,a:"start",gray:true});
+    });
+    return ops;
+  }
+  function svg(slots,{preview,datum}){
+    let s=preview?'<svg viewBox="0 0 210 297" xmlns="http://www.w3.org/2000/svg"><rect width="210" height="297" fill="#fff"/>':'<svg viewBox="0 0 210 297" width="210mm" height="297mm" xmlns="http://www.w3.org/2000/svg">';
+    const ops=layout(slots,datum);
+    ops.forEach(o=>{if(o.t==="l")s+=`<line x1="${o.x1}" y1="${o.y1}" x2="${o.x2}" y2="${o.y2}" stroke="${o.dark?"#555":"#b0b0b0"}" stroke-width="${o.dark?".25":".15"}"/>`});
+    ops.forEach(o=>{
+      if(o.t==="r")s+=`<rect x="${o.x.toFixed(3)}" y="${o.y.toFixed(3)}" width="${o.w.toFixed(3)}" height="${o.h.toFixed(3)}" fill="#000"/>`;
+      else if(o.t==="t")s+=`<text x="${o.x.toFixed(3)}" y="${o.y.toFixed(3)}" font-family='${o.bold?NF:TF}' font-weight="${o.bold?700:500}" font-size="${(o.size*0.35278).toFixed(3)}" text-anchor="${o.a||"middle"}" fill="${o.gray?"#666":"#000"}">${esc(o.s)}</text>`;
+    });
+    return s+"</svg>";
+  }
+  return {G,pages,layout,svg,qr};
+})();
+/* velikost balení z textu („0,7 kg“, „400 ml“, „2,5l“, „25 m“) → {v v základní jednotce, u: kg/l/m, txt} */
+function balParse(s){
+  const re=/(\d+(?:[.,]\d+)?)\s*(kg|g|l|ml|m)(?![a-zA-ZÀ-ž0-9])/gi;let m,last=null;
+  while((m=re.exec(String(s||""))))last=m;
+  if(!last)return null;
+  let v=parseFloat(last[1].replace(",",".")),u=last[2].toLowerCase();
+  if(!(v>0))return null;
+  if(u==="g"){v/=1000;u="kg"}else if(u==="ml"){v/=1000;u="l"}
+  return {v,u,txt:last[1]+" "+last[2]};
+}
+const fmtKc2=n=>Number(n).toLocaleString("cs-CZ",{minimumFractionDigits:2,maximumFractionDigits:2})+" Kč";
+/* údaje na štítek do prodejny pro jedno zboží */
+function labPInfo(cis){
+  const r=itemRow(cis),mp=(S.lab.pm||{})[cis]||["",""];
+  const n=mp[0]||(r?r[0]:cis),mj=r&&r[4]?r[4]:"",cena=r&&r[5]!==""&&+r[5]>0?+r[5]:0;
+  const mjn=norm(mj).replace(/\./g,"");let jc="",jcs="",bal=null;
+  let balTxt="";
+  if(["kg","l","m"].includes(mjn)){balTxt="1 "+mjn;jc=cena?`cena za 1 ${mjn}`:"";}
+  else{bal=balParse(mp[1])||balParse(r?r[0]:"")||balParse(n);
+    if(bal){balTxt=bal.txt.replace(".",",").replace(/\s+/,"\u00a0").replace(/(\d)\u00a0?(kg|g|l|ml|m)$/i,"$1 $2");
+      if(cena){jcs=`1 ${bal.u} = ${fmtKc2(cena/bal.v)}`;jc=`${balTxt} · ${jcs}`}}}
+  /* měrná jednotka a měrná cena přímo z Cézaru (export 03) mají přednost před výpočtem z názvu */
+  const mjC=r&&r[9]?String(r[9]).trim():"",mcC=r&&+r[10]>0?+r[10]:0;
+  if(mjC&&mcC&&!["kg","l","m"].includes(mjn)){jcs=`1 ${mjC} = ${fmtKc2(mcC)}`;jc=(balTxt?balTxt+" · ":"")+jcs+" (Cézar)"}
+  return {cis,n,mj,cena,jc,jcs,bal,balTxt,balRuc:mp[1]||""};
+}
+const labIsP=()=>S.lab.type==="prodejna";
+function labPRows(){return (S.lab.pq||[]).filter(x=>x[1]>0)}
+/* společný seznam v tabulce: změny se posílají dávkou (vložení seznamu z Cézaru = jedno volání) */
+let labOpT=null,labOpQ=[],labPBusy=false;
+function labOp(op){
+  const L=S.lab;L.pq=L.pq||[];
+  const i=L.pq.findIndex(x=>x[0]===op.cis);
+  if(op.op==="add"){if(i>=0)L.pq[i][1]+=op.q||1;else L.pq.push([op.cis,op.q||1,S.name,Date.now()])}
+  else if(op.op==="set"){if(i>=0){if(op.q>0)L.pq[i][1]=op.q;else L.pq.splice(i,1)}}
+  else if(op.op==="del"){if(i>=0)L.pq.splice(i,1)}
+  else if(op.op==="clear")L.pq=[];
+  else if(op.op==="map"){L.pm=L.pm||{};L.pm[op.cis]=[op.nm||"",op.bal||""]}
+  labOpQ.push(op);clearTimeout(labOpT);labOpT=setTimeout(labOpFlush,op.op==="map"?700:60);
+}
+async function labOpFlush(){
+  if(!labOpQ.length)return;
+  const ops=labOpQ;labOpQ=[];
+  try{const r=await ordPost({a:"lab_op",ops});if(!labOpQ.length){S.lab.pq=r.rows||[];S.lab.pm=r.map||{};S.lab.pLoaded=true;if(S.module==="stitky"&&labIsP())labRefreshP()}}
+  catch(e){if(e.message!=="pin"){labOpQ=ops.concat(labOpQ);toast("Seznam štítků se neuložil – zkouším znovu");clearTimeout(labOpT);labOpT=setTimeout(labOpFlush,5000)}}
+}
+async function labPLoad(){
+  if(!API||!S.name||labPBusy||labOpQ.length)return;labPBusy=true;
+  try{const r=await apiGet({a:"lab"});if(r.ok&&!labOpQ.length){const ch=JSON.stringify([r.rows,r.map])!==JSON.stringify([S.lab.pq,S.lab.pm]);S.lab.pq=r.rows||[];S.lab.pm=r.map||{};const first=!S.lab.pLoaded;S.lab.pLoaded=true;
+    if(S.module==="stitky"&&labIsP()&&(ch||first)){const a=document.activeElement;if(a&&/INPUT|TEXTAREA/.test(a.tagName)&&a.closest("#main"))labRefresh();else render()}}}
+  catch(e){}finally{labPBusy=false}
+}
+function labPAdd(cis,q=1){cis=String(cis||"").trim();if(!cis)return false;labOp({op:"add",cis,q});return true}
+const labDatum=()=>"";   /* datum tisku na štítku vypnuto 8. 12. 2026 (nechtějí ho) – vrátit: `tisk d. m. rrrr` */
+function labRefreshP(){const a=document.activeElement;if(a&&/INPUT|TEXTAREA/.test(a.tagName)&&a.closest("#main"))labRefresh();else render()}
+/* stav modulu: skladové štítky – seznam ke tisku a upravené názvy si pamatuje tento počítač; štítky do prodejny jsou v tabulce (pq, pm) */
+S.lab={items:store.get("lab.items",[]),names:store.get("lab.names",{}),showNum:store.get("lab.num",true),usedQ:[],page:0,q:"",res:null,paste:false,type:store.get("lab.type","prodejna"),pq:[],pm:{}};
 const labSave=()=>{store.set("lab.items",S.lab.items);store.set("lab.names",S.lab.names)};
 const labName=it=>S.lab.names[it.cis]!=null?S.lab.names[it.cis]:it.n;
-function labPrintable(){return S.lab.items.filter(it=>it.q>0&&LAB.encodable(it.cis)).map(it=>({cis:it.cis,n:labName(it),q:it.q}))}
-function labPages(){return LAB.pages(labPrintable(),S.lab.usedQ)}
+function labPrintable(){if(labIsP())return labPRows().map(x=>Object.assign(labPInfo(x[0]),{q:x[1]}));return S.lab.items.filter(it=>it.q>0&&LAB.encodable(it.cis)).map(it=>({cis:it.cis,n:labName(it),q:it.q}))}
+function labPages(){return labIsP()?LABP.pages(labPrintable()):LAB.pages(labPrintable(),S.lab.usedQ)}
 function labAdd(cis,n,q=1){
+  if(labIsP())return labPAdd(cis,q);
   cis=String(cis||"").trim();if(!cis)return false;
   if(!n){const r=itemRow(cis);n=r?r[0]:""}
   const ex=S.lab.items.find(x=>x.cis===cis);
@@ -2207,11 +2342,12 @@ function labParsePaste(text){
     const q=f.length>2&&/^\d+$/.test(f[2])?+f[2]:1;if(labAdd(c,f[1]||"",q))n++}
   return n;
 }
-function labResLi(i){const r=S.catalog[i],x=S.lab.items.find(y=>y.cis===r[2]);return `<button type="button" class="li${x?" sel":""}" data-labadd="${esc(r[2])}"><span class="n">${esc(r[0])}</span><span class="q">${x?`<span class="pos">✓ ${fmt(x.q)}</span>`:"+"}</span><span class="s">${esc(r[2])}${r[1]?" · "+esc(r[1]):""}</span></button>`}
+function labResLi(i){const r=S.catalog[i],x=labIsP()?((p=>p&&{q:p[1]})((S.lab.pq||[]).find(y=>y[0]===r[2]))):S.lab.items.find(y=>y.cis===r[2]);return `<button type="button" class="li${x?" sel":""}" data-labadd="${esc(r[2])}"><span class="n">${esc(r[0])}</span><span class="q">${x?`<span class="pos">✓ ${fmt(x.q)}</span>`:"+"}</span><span class="s">${esc(r[2])}${r[1]?" · "+esc(r[1]):""}${labIsP()?cenaTxt(r):""}</span></button>`}
 function labResHtml(){const r=S.lab.res;if(!r)return "";if(!r.length)return `<p class="hint" style="margin:0">Nic nenalezeno.</p>`;
   return `<div class="row" style="justify-content:space-between"><span class="hint">Nalezeno ${foundTxt(r.length)} · klikáním přidáte víc položek, další klik = další kus</span><button type="button" class="linkbtn" data-lab="resClose">Hotovo</button></div><div class="list labres">${r.map(labResLi).join("")}</div>`}
 function labSheetHtml(){
   const pg=labPages();if(S.lab.page>pg.length-1)S.lab.page=Math.max(0,pg.length-1);
+  if(labIsP())return LABP.svg(pg[S.lab.page]||[],{preview:true,datum:labDatum()});
   return LAB.svg(pg[S.lab.page]||new Array(48).fill(null),{preview:true,showNum:S.lab.showNum,usedQ:S.lab.usedQ,first:S.lab.page===0});
 }
 function labSummary(){const p=labPrintable(),n=p.reduce((a,b)=>a+b.q,0),pg=labPages().length;
@@ -2223,7 +2359,46 @@ function labRefresh(){
   const pb=$("#labPrintBtn");if(pb)pb.disabled=!pg;
 }
 const ICON_LAB='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v14H3z"/><path d="M6 9v6M8.5 9v6M11 9v6M14 9v6M16 9v6M18.5 9v6" stroke-width="1.4"/></svg>';
+function viewLabP(){
+  const L=S.lab,rows=L.pq||[];
+  const typ=`<section class="panel"><h2>Typ štítku</h2>
+      <div class="chips">${LAB_TYPES.map(t=>`<button type="button" class="chip" data-labtype="${t.id}" aria-pressed="${L.type===t.id}">${esc(t.name)}</button>`).join("")}</div>
+      <p class="hint" style="margin:0">${esc(LAB_TYPES.find(t=>t.id===L.type).desc)}</p></section>`;
+  const list=rows.map(x=>{const c=x[0],i=labPInfo(c),ed=!!((L.pm||{})[c]||[])[0],jed=["kg","l","m"].includes(norm(i.mj).replace(/\./g,""));
+    return `<div class="labrow${x[1]>0?"":" off"}">
+      <div class="labrow-top"><span class="code">${esc(c)} · ${i.cena?`<b style="color:var(--fg)">${esc(fmtKc(i.cena))}</b>`:`<b class="neg">bez ceny v Cézaru</b>`}${i.mj?" · "+esc(i.mj):""}</span><span class="labqty"><button type="button" class="btn" data-lab="pminus" data-c="${esc(c)}" aria-label="Méně">−</button><b>${fmt(x[1])}</b><button type="button" class="btn" data-lab="pplus" data-c="${esc(c)}" aria-label="Více">+</button><button type="button" class="btn" data-lab="pdel" data-c="${esc(c)}" aria-label="Odebrat">×</button></span></div>
+      <div class="labname"><input type="text" id="labpn~${esc(c)}" data-labpn="${esc(c)}" value="${esc(i.n)}" title="V Cézaru: ${esc((itemRow(c)||[c])[0])}"${ed?' class="edited"':""} aria-label="Název na štítku"><button type="button" class="linkbtn" data-lab="preset" data-c="${esc(c)}"${ed?"":" hidden"} title="Vrátit název z Cézaru">původní</button></div>
+      ${jed?`<div class="hint">Prodává se na ${esc(i.mj)} – cena je rovnou za jednotku.</div>`:`<div class="labname"><input type="text" id="labpb~${esc(c)}" data-labpb="${esc(c)}" value="${esc(i.balRuc)}" placeholder="${i.bal&&!i.balRuc?"z názvu: "+esc(i.bal.txt):"balení, např. 0,7 kg"}" aria-label="Velikost balení" style="max-width:150px;font-size:15px;padding:7px 9px"><span class="hint" data-labjc="${esc(c)}">${esc(i.jc||"cena za jednotku: doplňte balení")}</span></div>`}
+    </div>`}).join("");
+  const n=labPRows().reduce((a,b)=>a+b[1],0);
+  return `<div class="labgrid">
+  <div class="labcol">
+    ${typ}
+    <section class="panel"><h2>Přidat zboží</h2>
+      ${S.cam?"":`<button class="btn primary" type="button" id="camStart">Skenovat kamerou (každý kód = 1 štítek)</button>`}
+      <form class="scanrow" id="labForm" autocomplete="off"><input type="search" id="labq" placeholder="Název, číslo zboží nebo EAN (i čtečkou)" value="${esc(L.q)}" enterkeyhint="search"><button class="btn" type="submit">Přidat</button></form>
+      <div id="labRes">${labResHtml()}</div>
+      ${L.paste?`<div class="labpaste"><textarea id="labPaste" rows="6" placeholder="Vložte sem export z Cézaru (Tisk/Mail → Export do clipboardu) nebo řádky: číslo zboží ; název ; počet"></textarea>
+        <div class="row"><button type="button" class="btn primary" data-lab="pasteGo">Přidat do seznamu</button><button type="button" class="btn" data-lab="pasteOff">Zavřít</button></div></div>`
+      :`<button type="button" class="btn" data-lab="pasteOn">Vložit seznam z Cézaru…</button>`}
+      <p class="hint" style="margin:0">Seznam je společný – co přidáte v telefonu v prodejně, vytisknete pak na PC.</p>
+    </section>
+    <section class="panel"><div class="row" style="justify-content:space-between"><h2>Ke tisku${rows.length?` (${rows.length})`:""}</h2>${rows.length?`<button type="button" class="linkbtn" data-lab="pclear">${S.labConfClear?"Opravdu vymazat? Klikněte znovu":"Vymazat seznam"}</button>`:""}</div>
+      ${!L.pLoaded?`<p class="hint" style="margin:0">Načítám seznam…</p>`:rows.length?`<p class="hint" style="margin:0">Název na štítku můžete zkrátit. Velikost balení (pro cenu za kg / l / m) se bere z názvu – když tam není nebo je špatně, dopište ji. Obojí si Tukan u čísla zboží zapamatuje.</p><div class="lablist">${list}</div>`:`<p class="hint" style="margin:0">Zatím nic. Naskenujte zboží, najděte ho nahoře, nebo vložte seznam z Cézaru.</p>`}
+    </section>
+    <section class="panel"><p style="margin:0" id="labSum">${labSummary()}</p>
+      <button type="button" class="btn primary big" id="labPrintBtn" data-lab="print"${n?"":" disabled"}>${IOS?"Tisk / sdílet PDF":"Tisknout"}</button>
+      <p class="hint" style="margin:0">${IOS?"Vytvoří se PDF ve skutečné velikosti – v nabídce zvolte <b>Tisk</b>. Papír A4, měřítko 100 %.":"Obyčejný papír A4. V tiskovém okně nechte Měřítko i Okraje na <b>Výchozí</b> (100 %), nic nezmenšovat."} Ceny se berou z Cézaru (PC-A s DPH) v okamžiku tisku.</p>
+      ${n?`<button type="button" class="btn" data-lab="pclear">${S.labConfClear?"Opravdu vymazat? Klikněte znovu":"Vytištěno – vymazat seznam"}</button>`:""}</section>
+  </div>
+  <section class="panel labprev"><div class="row" style="justify-content:space-between"><h2>Náhled archu</h2>
+    <span class="row"><button type="button" class="btn" data-lab="prev" aria-label="Předchozí arch">‹</button><span id="labPi">${labPages().length?S.lab.page+1:1} / ${Math.max(1,labPages().length)}</span><button type="button" class="btn" data-lab="next" aria-label="Další arch">›</button></span></div>
+    <div class="labsheet" id="labSheet">${labSheetHtml()}</div>
+    <p class="hint" style="margin:0;text-align:center"><span style="color:#8c8c8c">——</span> čáry pro střih</p>
+  </section></div>`;
+}
 function viewLab(){
+  if(labIsP())return viewLabP();
   const L=S.lab,bad=L.items.filter(it=>!LAB.encodable(it.cis));
   const rows=L.items.map((it,i)=>{const ed=L.names[it.cis]!=null;return `<div class="labrow${it.q>0?"":" off"}">
       <div class="labrow-top"><span class="code">${esc(it.cis)}</span><span class="labqty"><button type="button" class="btn" data-lab="minus" data-i="${i}" aria-label="Méně">−</button><b>${fmt(it.q)}</b><button type="button" class="btn" data-lab="plus" data-i="${i}" aria-label="Více">+</button><button type="button" class="btn" data-lab="del" data-i="${i}" aria-label="Odebrat">×</button></span></div>
@@ -2232,7 +2407,7 @@ function viewLab(){
   return `<div class="labgrid">
   <div class="labcol">
     <section class="panel"><h2>Typ štítku</h2>
-      <div class="chips">${LAB_TYPES.map(t=>`<button type="button" class="chip" aria-pressed="${L.type===t.id}">${esc(t.name)}</button>`).join("")}</div>
+      <div class="chips">${LAB_TYPES.map(t=>`<button type="button" class="chip" data-labtype="${t.id}" aria-pressed="${L.type===t.id}">${esc(t.name)}</button>`).join("")}</div>
       <p class="hint" style="margin:0">${esc(LAB_TYPES.find(t=>t.id===L.type).desc)}</p></section>
     <section class="panel"><h2>Přidat zboží</h2>
       <form class="scanrow" id="labForm" autocomplete="off"><input type="search" id="labq" placeholder="Název, číslo zboží nebo EAN (i čtečkou)" value="${esc(L.q)}" enterkeyhint="search"><button class="btn" type="submit">Přidat</button></form>
@@ -2275,6 +2450,12 @@ function labAction(act,b){
     case "prev":if(L.page>0){L.page--;labRefresh()}break;
     case "next":if(L.page<labPages().length-1){L.page++;labRefresh()}break;
     case "print":labPrint();break;
+    case "pplus":labOp({op:"add",cis:b.dataset.c,q:1});render();break;
+    case "pminus":{const x=(L.pq||[]).find(y=>y[0]===b.dataset.c);if(x&&x[1]>1){labOp({op:"set",cis:b.dataset.c,q:x[1]-1});render()}break}
+    case "pdel":labOp({op:"del",cis:b.dataset.c});render();break;
+    case "preset":{const m=(L.pm||{})[b.dataset.c]||["",""];labOp({op:"map",cis:b.dataset.c,nm:"",bal:m[1]});render();break}
+    case "pclear":if(!S.labConfClear){S.labConfClear=true;render();setTimeout(()=>{if(S.labConfClear){S.labConfClear=false;if(S.module==="stitky")render()}},4000);break}
+      S.labConfClear=false;labOp({op:"clear"});L.page=0;render();break;
   }
 }
 function labSearch(submit){
@@ -2290,21 +2471,22 @@ function labSearch(submit){
 /* PDF archu štítků (mobil): text vykreslený do obrázku 300 dpi (kvůli češtině a písmu Barlow),
    čárové kódy a čáry pro střih vektorově – přesné rozměry, A4 ve skutečné velikosti */
 const JSPDF_URL="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
-const labKey=()=>JSON.stringify([labPrintable(),S.lab.usedQ,S.lab.showNum]);
+const labKey=()=>JSON.stringify([S.lab.type,labPrintable(),S.lab.usedQ,S.lab.showNum,labDatum()]);
 function labPdfBuild(){
   const pg=labPages(),DPI=300,k=DPI/25.4,W=Math.round(210*k),H=Math.round(297*k);
   const cv=document.createElement("canvas");cv.width=W;cv.height=H;const x=cv.getContext("2d");
   const pdf=new window.jspdf.jsPDF({unit:"mm",format:"a4",orientation:"portrait",compress:true});
   pg.forEach((slots,i)=>{
-    const ops=LAB.layout(slots,S.lab.showNum);
+    const ops=labIsP()?LABP.layout(slots,labDatum()):LAB.layout(slots,S.lab.showNum);
     x.setTransform(1,0,0,1,0,0);x.fillStyle="#fff";x.fillRect(0,0,W,H);x.fillStyle="#000";x.textAlign="center";x.textBaseline="alphabetic";
     ops.forEach(o=>{if(o.t!=="t")return;
+      x.textAlign=o.a==="start"?"left":o.a==="end"?"right":"center";x.fillStyle=o.gray?"#666":"#000";
       x.font=(o.bold?'700 ':'500 ')+(o.size*0.35278*k).toFixed(2)+'px '+(o.bold?'"Barlow Condensed","Arial Narrow",sans-serif':'"Barlow",Arial,sans-serif');
       x.fillText(o.s,o.x*k,o.y*k)});
     if(i)pdf.addPage("a4","portrait");
     pdf.addImage(cv.toDataURL("image/jpeg",0.95),"JPEG",0,0,210,297,undefined,"FAST");
-    pdf.setDrawColor(140,140,140);pdf.setLineWidth(0.2);
-    ops.forEach(o=>{if(o.t==="l")pdf.line(o.x1,o.y1,o.x2,o.y2)});
+    if(labIsP()){pdf.setDrawColor(176,176,176);pdf.setLineWidth(0.15)}else{pdf.setDrawColor(140,140,140);pdf.setLineWidth(0.2)}
+    ops.forEach(o=>{if(o.t!=="l")return;if(labIsP()){if(o.dark){pdf.setDrawColor(85,85,85);pdf.setLineWidth(0.25)}else{pdf.setDrawColor(176,176,176);pdf.setLineWidth(0.15)}}pdf.line(o.x1,o.y1,o.x2,o.y2)});
     pdf.setFillColor(0,0,0);
     ops.forEach(o=>{if(o.t==="r")pdf.rect(o.x,o.y,o.w,o.h,"F")});
   });
@@ -2326,7 +2508,8 @@ function labPrint(){
   const pg=labPages();if(!pg.length)return;
   if(IOS){labPdf();return}
   let box=$("#labPrint");if(!box){box=document.createElement("div");box.id="labPrint";document.body.appendChild(box)}
-  box.innerHTML=pg.map((s,i)=>`<div class="lpage">${LAB.svg(s,{preview:false,showNum:S.lab.showNum,usedQ:S.lab.usedQ,first:i===0})}</div>`).join("");
+  const dat=labDatum();
+  box.innerHTML=labIsP()?pg.map(s=>`<div class="lpage">${LABP.svg(s,{preview:false,datum:dat})}</div>`).join(""):pg.map((s,i)=>`<div class="lpage">${LAB.svg(s,{preview:false,showNum:S.lab.showNum,usedQ:S.lab.usedQ,first:i===0})}</div>`).join("");
   document.body.classList.add("labprinting");
   setTimeout(()=>window.print(),60);
 }
@@ -2338,10 +2521,12 @@ document.addEventListener("click",e=>{
   if(b.dataset.skldl){const c=b.dataset.skldl;if(S.cam)camStop();goModule("dodaci");S.dstep="items";
     if(dlDraft().odb){S.current=c;render();window.scrollTo(0,0);requestAnimationFrame(()=>{const q=$("#qty");if(q){q.focus();q.select()}})}
     else{S.dlPending=c;render();toast("Vyberte firmu – zboží se pak otevře samo.")}return}
-  if(b.dataset.skllab){const r=itemRow(b.dataset.skllab);labAdd(b.dataset.skllab,r?r[0]:"");toast("Štítek přidán – vytisknete ho v sekci Štítky");render();return}
+  if(b.dataset.skllabp){labPAdd(b.dataset.skllabp,1);toast("Štítek do prodejny přidán – vytiskne se v sekci Štítky");render();return}
+  if(b.dataset.skllab){const r=itemRow(b.dataset.skllab);const t=S.lab.type;S.lab.type="regal";labAdd(b.dataset.skllab,r?r[0]:"");S.lab.type=t;toast("Štítek přidán – vytisknete ho v sekci Štítky");render();return}
 });
 document.addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b||S.module!=="stitky")return;
+  if(b.dataset.labtype){if(S.cam)camStop();S.lab.type=b.dataset.labtype;store.set("lab.type",S.lab.type);S.lab.page=0;S.lab.res=null;S.labConfClear=false;render();if(labIsP())labPLoad();return}
   if(b.dataset.labadd){const r=itemRow(b.dataset.labadd);labAdd(b.dataset.labadd,r?r[0]:"");toast("Přidáno: "+(r?r[0]:b.dataset.labadd));const sc=$(".labres")?.scrollTop||0;render();const l=$(".labres");if(l)l.scrollTop=sc;return}
   if(b.dataset.labq!=null){const q=+b.dataset.labq,u=S.lab.usedQ,i=u.indexOf(q);if(i>=0)u.splice(i,1);else u.push(q);S.lab.page=0;render();return}
   if(b.dataset.lab){labAction(b.dataset.lab,b);return}
@@ -2350,6 +2535,10 @@ document.addEventListener("submit",e=>{if(e.target.id==="labForm"){e.preventDefa
 let labT;document.addEventListener("input",e=>{
   if(S.module!=="stitky")return;
   if(e.target.id==="labq"){clearTimeout(labT);labT=setTimeout(()=>labSearch(false),200)}
+  if(e.target.dataset.labpn!=null||e.target.dataset.labpb!=null){const c=e.target.dataset.labpn??e.target.dataset.labpb,r=itemRow(c),m=(S.lab.pm||{})[c]||["",""];
+    if(e.target.dataset.labpn!=null){const v=e.target.value.trim(),nm=r&&v===String(r[0]).trim()?"":v;labOp({op:"map",cis:c,nm,bal:m[1]});e.target.classList.toggle("edited",!!nm);const rb=e.target.parentNode.querySelector("[data-lab=preset]");if(rb)rb.hidden=!nm}
+    else{labOp({op:"map",cis:c,nm:m[0],bal:e.target.value.trim()});const sp=document.querySelector(`[data-labjc="${CSS.escape(c)}"]`);if(sp)sp.textContent=labPInfo(c).jc||"cena za jednotku: doplňte balení"}
+    clearTimeout(labT);labT=setTimeout(labRefresh,150);return}
   if(e.target.dataset.labn!=null){const it=S.lab.items[+e.target.dataset.labn];if(!it)return;const v=e.target.value;
     if(v.trim()===String(it.n).trim())delete S.lab.names[it.cis];else S.lab.names[it.cis]=v;
     e.target.classList.toggle("edited",S.lab.names[it.cis]!=null);const rb=e.target.parentNode.querySelector("[data-lab=reset]");if(rb)rb.hidden=S.lab.names[it.cis]==null;
@@ -2520,7 +2709,8 @@ async function start(){
   setInterval(()=>{if(!document.hidden){poll();flush()}},5000);
   setInterval(()=>{if(!document.hidden&&S.module==="objednavky"&&S.name)loadOrders()},10000);
   setInterval(()=>{if(!document.hidden&&S.module==="dodaci"&&S.name&&S.dview==="list"&&!S.dprint)loadDl()},15000);
-  loadDl(); loadSmeny(); if(S.module==="dodaci")loadOdb(); if(S.module==="stitky")labPdfPreload();
+  loadDl(); loadSmeny(); if(S.module==="dodaci")loadOdb(); if(S.module==="stitky"){labPdfPreload();labPLoad()}
+  setInterval(()=>{if(!document.hidden&&S.module==="stitky"&&S.name&&labIsP())labPLoad()},15000);
 }
 start();
 /* stažení prstem dolů (nahoře na stránce) = načíst čerstvou verzi Tukanu; jen v nainstalované aplikaci (v Chromu to umí prohlížeč sám) */
