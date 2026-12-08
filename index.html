@@ -290,7 +290,7 @@ let KEY=URLP.get("k")||store.get("k","");
 if(URLP.get("api")){store.set("api",API);store.set("k",KEY)}
 
 const S={
-  module:modFromHash(), dview:"new", dstep:"items", dfilt:"wait", dsel:null, dconf:null, dq:"", dprint:null, dl:{rows:[],use:{},loaded:false}, odb:store.get("odb",null)||{rows:[],loaded:false,t:0}, oview:"add", ofilt:"zap", oopen:new Set(), dopen:new Set(), dlq:"", osel:null, oconf:null, ord:{sup:[],rows:[],map:{},loaded:false}, osup:null, ounit:"ks", ofix:"", ochange:false, view:"scan", area:store.get("area","OBCHOD"), name:(store.get("user",null)||{}).name||"", pin:(store.get("user",null)||{}).pin||"", fast:store.get("fast",false),
+  module:modFromHash(), dview:"new", dstep:"items", dfilt:"wait", dsel:null, dconf:null, dq:"", dprint:null, dl:{rows:[],use:{},loaded:false}, odb:store.get("odb",null)||{rows:[],loaded:false,t:0}, oview:"add", omsel:new Map(), omulti:false, ofilt:"zap", oopen:new Set(), dopen:new Set(), dlq:"", osel:null, oconf:null, ord:{sup:[],rows:[],map:{},loaded:false}, osup:null, ounit:"ks", ofix:"", ochange:false, view:"scan", area:store.get("area","OBCHOD"), name:(store.get("user",null)||{}).name||"", pin:(store.get("user",null)||{}).pin||"", fast:store.get("fast",false),
   people:null, loginName:"", loginMode:"pick", loginMsg:"", newPin:null,
   dev:store.get("dev",null),
   conn:API?"connecting":"none", lastOk:0,
@@ -861,7 +861,8 @@ function viewOrdAdd(){
     <button class="btn" type="button" id="freeBtn">Zapsat zboží bez kódu (ručně)</button>
   </section>`;
   if(S.choices)h+=`<section class="panel" id="card"><h2>Tento kód má víc položek, vyberte</h2><div class="list">${S.choices.map(i=>ordLi(i)).join("")}</div></section>`;
-  if(S.results&&S.results.length)h+=`<section class="panel"><h2>Nalezeno ${foundTxt(S.results.length)}</h2><div class="list">${S.results.map(i=>ordLi(i)).join("")}</div></section>`;
+  if(S.results&&S.results.length)h+=`<section class="panel"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><h2>Nalezeno ${foundTxt(S.results.length)}</h2><button type="button" class="chip" id="omToggle" aria-pressed="${!!S.omulti}">${S.omulti?"☑ Vybírám víc – klepejte na položky":"☐ Vybrat víc najednou"}</button></div><div class="list">${S.results.map(i=>ordLi(i)).join("")}</div></section>`;
+  h+=omPanel();
   if(S.notFound)h+=`<section class="panel" id="card"><h2>Nenalezeno</h2><p style="margin:0">„<span class="code">${esc(S.notFound)}</span>“ v seznamu zboží není. Zkuste napsat část názvu, nebo zboží zapište ručně.</p>${kartaAssignBtn(S.notFound)}
     <button class="btn" type="button" id="freeBtn">Zapsat ručně</button>${S.cam?`<button class="btn" type="button" id="resume">Skenovat dál</button>`:""}</section>`;
   if(S.current)h+=orderCard(S.current);
@@ -872,7 +873,36 @@ function viewOrdAdd(){
   return h;
 }
 function ordLi(i){const r=S.catalog[i];const open=S.ord.rows.filter(x=>x[4]===r[2]&&x[10]==="Zapsáno");
-  return `<button type="button" class="li" data-pick="${esc(r[2])}"><span class="n">${esc(r[0])}</span><span class="q">${fmt(+r[3]||0)}</span><span class="s">${esc(r[2])}${r[1]?" · "+esc(r[1]):""}${cenaTxt(r)}${open.length?` · <span class="stag ${OST[open[0][10]]}">${esc(open[0][10])}</span>`:""}</span></button>`}
+  const on=S.omulti&&S.omsel.has(r[2]);
+  return `<button type="button" class="li${on?" sel":""}" ${S.omulti?`data-mpick="${esc(r[2])}" aria-pressed="${on}"`:`data-pick="${esc(r[2])}"`}><span class="n">${S.omulti?(on?"☑ ":"☐ "):""}${esc(r[0])}</span><span class="q">${fmt(+r[3]||0)}</span><span class="s">${esc(r[2])}${r[1]?" · "+esc(r[1]):""}${cenaTxt(r)}${open.length?` · <span class="stag ${OST[open[0][10]]}">${esc(open[0][10])}</span>`:""}</span></button>`}
+/* ---- hromadné zapsání: z výsledků hledání se vybere víc položek a zapíší se naráz ---- */
+function omPanel(){
+  const fx=S.ofix&&S.ofix!=="*"?S.ofix:"", sups=S.ord.sup.map(x=>x[0]), list=[...S.omsel.entries()];
+  if(!list.length)return "";
+  return `<section class="panel" id="omPanel"><div class="row" style="justify-content:space-between"><h2>Vybráno ${list.length} pol.</h2><span class="hint">${fx?"pro "+esc(fx):""}</span></div>
+    <p class="hint" style="margin:0">Můžete hledat dál (např. další slovo) a přidávat. Počet upravte u každé položky.</p>
+    <div class="list">${list.map(([cis,v])=>{const r=itemRow(cis),kpc=kpcOf(cis);return `<div class="li" style="cursor:default;grid-template-columns:1fr auto">
+      <span class="n">${esc(r?r[0]:cis)}</span>
+      <span style="display:flex;gap:6px;align-items:center;grid-row:span 2">
+        <input type="text" inputmode="decimal" data-mq="${esc(cis)}" value="${esc(v.qty)}" aria-label="Počet" style="width:64px;text-align:center">
+        <button type="button" class="chip" data-munit="${esc(cis)}" aria-pressed="${v.unit==="bal"}">${v.unit==="bal"?"bal.":"ks"}</button>
+        <button type="button" class="btn" data-mdel="${esc(cis)}" aria-label="Odebrat">✕</button></span>
+      <span class="s">${esc(cis)}${v.unit==="bal"?(kpc?` · = ${fmt((parseQ(v.qty)||0)*kpc)} ks`:" · počet kusů v balení neznám"):""}
+        ${fx?"":` · <select data-msup="${esc(cis)}" aria-label="Dodavatel"><option value="">– dodavatel –</option>${sups.map(n=>`<option${v.sup===n?" selected":""}>${esc(n)}</option>`).join("")}</select>`}</span>
+    </div>`}).join("")}</div>
+    <div class="oacts"><button class="btn primary big" type="button" id="omSave">Zapsat ${list.length} pol. do objednávky</button><button class="btn" type="button" id="omClear">Zrušit výběr</button></div></section>`;
+}
+async function omSave(){
+  const fx=S.ofix&&S.ofix!=="*"?S.ofix:"", list=[...S.omsel.entries()];
+  for(const [cis,v] of list){const q=parseQ(v.qty);if(isNaN(q)||q<=0){toast("Zadejte počet u každé položky");return}if(!fx&&!v.sup){toast("Vyberte dodavatele u každé položky");return}}
+  if(S.osaving)return;S.osaving=true;const btn=$("#omSave");if(btn){btn.disabled=true;btn.textContent="Ukládám…"}
+  const add=list.map(([cis,v])=>{const r=itemRow(cis);return {id:uid(),dod:fx||v.sup,cis,nm:r?r[0]:cis,ean:r&&r[1]||"",qty:parseQ(v.qty),unit:v.unit,note:""}});
+  try{await ordPost({a:"ord_add",entries:add});
+    add.forEach(e=>{S.ord.rows.push([e.id,Date.now(),S.name,e.dod,e.cis,e.nm,e.ean,e.qty,e.unit,e.note,"Zapsáno",Date.now(),S.name]);S.ord.map[e.cis]=e.dod});
+    toast(`Zapsáno ${add.length} pol. do objednávky`);S.omsel.clear();S.omulti=false;S.results=null;S.query="";S.resetCode=true;render();window.scrollTo(0,0);loadOrders();
+  }catch(err){if(err.message!=="pin")toast("Nepodařilo se uložit. Zkontrolujte připojení a zkuste znovu.");if(btn){btn.disabled=false;btn.textContent="Zapsat do objednávky"}}
+  finally{S.osaving=false}
+}
 function kpcOf(cis){const r=cis?itemRow(cis):null;const n=r?+r[7]:0;return n>1?n:0}
 /* zrnitost z poznámky („P120“, „120“) a ks v balení podle ceníku dodavatele (list Brusivo varianty), jinak z karty v Cézaru */
 function gritOf(note){const m=String(note||"").toUpperCase().match(/\bP?\s?(\d{2,4})\b/);return m?"P"+m[1]:""}
@@ -1829,6 +1859,8 @@ document.addEventListener("click",async e=>{
 });
 document.addEventListener("dragover",e=>{if(S.module==="faktury")e.preventDefault()});
 document.addEventListener("drop",e=>{if(S.module==="faktury"){e.preventDefault();fakFiles([...(e.dataTransfer.files||[])])}});
+document.addEventListener("input",e=>{const c=e.target.dataset&&e.target.dataset.mq;if(c!=null&&S.omsel.has(c))S.omsel.get(c).qty=e.target.value});
+document.addEventListener("change",e=>{const c=e.target.dataset&&e.target.dataset.msup;if(c!=null&&S.omsel.has(c))S.omsel.get(c).sup=e.target.value});
 document.addEventListener("input",e=>{const k=e.target.dataset&&e.target.dataset.fakq;if(k!=null){S.fak.q[k]=e.target.value;render()}});
 document.addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b||S.module!=="faktury")return;
@@ -2615,6 +2647,9 @@ document.addEventListener("click",async e=>{
   const b=e.target.closest("button");if(!b)return;
   if(b.dataset.area){S.area=b.dataset.area;store.set("area",S.area);render();return}
   if(b.dataset.view){S.view=b.dataset.view;if(S.view!=="scan"&&S.cam)camStop();render();window.scrollTo(0,0);return}
+  if(b.dataset.mpick){const c=b.dataset.mpick;if(S.omsel.has(c))S.omsel.delete(c);else{const fx=S.ofix&&S.ofix!=="*"?S.ofix:"";S.omsel.set(c,{qty:"1",unit:"ks",sup:fx||S.ord.map[c]||supFromCezar(itemRow(c))||""})}render();return}
+  if(b.dataset.munit){const v=S.omsel.get(b.dataset.munit);if(v){v.unit=v.unit==="bal"?"ks":"bal";render()}return}
+  if(b.dataset.mdel){S.omsel.delete(b.dataset.mdel);render();return}
   if(b.dataset.pick){if(b.dataset.go)S.view="scan";pick(b.dataset.pick);if(!S.cam)window.scrollTo(0,0);return}
   if(b.dataset.step){const q=$("#qty");const v=parseQ(q.value)||0;q.value=fmt(Math.max(0,v+ +b.dataset.step));return}
   if(b.dataset.smtyd){S.smTyd=!S.smTyd;render();return}
@@ -2678,6 +2713,9 @@ document.addEventListener("click",async e=>{
     case "exportBtn":exportXlsx();break;
     case "vadd":{ovarsSync();const last=S.ovars[S.ovars.length-1];S.ovars.push({id:null,note:"",qty:"1",unit:last?last.unit:"ks",del:false});render();requestAnimationFrame(()=>{const el=document.querySelector(`[data-vn="${S.ovars.length-1}"]`);if(el)el.focus()});break}
     case "ochange":ovarsSync();S.ochange=true;render();break;
+    case "omToggle":S.omulti=!S.omulti;render();break;
+    case "omSave":omSave();break;
+    case "omClear":S.omsel.clear();S.omulti=false;render();break;
     case "ofixChange":if(S.cam)camStop();S.ofix="";S.current=null;S.choices=null;S.results=null;S.notFound=null;S.query="";render();window.scrollTo(0,0);break;
     case "dodbChange":if(S.cam)camStop();{const d=dlDraft();d.odb=null;dlSaveDraft()}S.current=null;S.choices=S.results=S.notFound=null;S.dstep="items";render();window.scrollTo(0,0);break;
     case "dlFinish":if(S.cam)camStop();S.current=null;S.choices=S.results=S.notFound=null;S.dstep="finish";render();window.scrollTo(0,0);break;
