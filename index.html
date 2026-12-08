@@ -292,7 +292,7 @@ let KEY=URLP.get("k")||store.get("k","");
 if(URLP.get("api")){store.set("api",API);store.set("k",KEY)}
 
 const S={
-  module:modFromHash(), dview:"new", dstep:"items", dfilt:"wait", dsel:null, dconf:null, dq:"", dprint:null, dl:{rows:[],use:{},loaded:false}, odb:store.get("odb",null)||{rows:[],loaded:false,t:0}, oview:"add", omsel:new Map(), omulti:false, skmulti:false, ofilt:"zap", oopen:new Set(), dopen:new Set(), dlq:"", osel:null, oconf:null, ord:{sup:[],rows:[],map:{},loaded:false}, osup:null, ounit:"ks", ofix:"*", ochange:false, view:"scan", area:store.get("area","OBCHOD"), name:(store.get("user",null)||{}).name||"", pin:(store.get("user",null)||{}).pin||"", fast:store.get("fast",false),
+  module:modFromHash(), dview:"new", dstep:"items", dfilt:"wait", dsel:null, dconf:null, dq:"", dprint:null, dl:{rows:[],use:{},loaded:false}, odb:store.get("odb",null)||{rows:[],loaded:false,t:0}, oview:"add", omsel:new Map(), omulti:false, skmulti:false, ofilt:"zap", oopen:new Set(), dopen:new Set(), dlq:"", osel:null, oconf:null, ord:{sup:[],rows:[],map:{},loaded:false}, osup:null, ounit:"ks", ofix:"", ochange:false, view:"scan", area:store.get("area","OBCHOD"), name:(store.get("user",null)||{}).name||"", pin:(store.get("user",null)||{}).pin||"", fast:store.get("fast",false),
   people:null, loginName:"", loginMode:"pick", loginMsg:"", newPin:null,
   dev:store.get("dev",null),
   conn:API?"connecting":"none", lastOk:0,
@@ -857,7 +857,7 @@ function viewOrdAdd(){
   }
   const fx=S.ofix!=="*"?S.ofix:"";
   let h=`<section class="panel">
-    <div class="ofixbar"><span><small>${fx?"Objednávka pro":"Dodavatele přiřadí Tukan"}</small><b>${fx?esc(fx):"Automaticky"}</b></span><button type="button" class="btn" id="ofixChange">${fx?"Změnit":"Jen pro jednoho dodavatele"}</button></div>
+    <div class="ofixbar"><span><small>${fx?"Objednávka pro":"Dodavatele přiřadí Tukan"}</small><b>${fx?esc(fx):"Automaticky"}</b></span><button type="button" class="btn" id="ofixChange">Změnit</button></div>
     ${S.cam?"":`<button class="btn primary big" type="button" id="camStart">Skenovat kamerou</button>`}
     <form class="scanrow" id="codeForm" autocomplete="off">
       <input type="search" id="code" inputmode="search" placeholder="EAN, číslo zboží nebo název" value="${esc(S.query)}" aria-label="Kód nebo název zboží" enterkeyhint="search">
@@ -2013,7 +2013,7 @@ function goModule(m){
   if(S.cam)camStop();
   S.module=["inventura","objednavky","dodaci","stitky","faktury","sklad"].includes(m)?m:"home";
   S.current=null;S.dlPending=null;S.choices=null;S.results=null;S.notFound=null;S.query="";
-  if(S.module==="objednavky"){S.ofix="*";S.oview="add";loadOrders()}
+  if(S.module==="objednavky"){S.ofix="";S.oview="add";loadOrders()}
   if(S.module==="dodaci"){S.dview="new";S.dprint=null;S.dlDone=null;S.dq="";dlResetEmpty();loadDl();loadOdb()}
   if(S.module==="stitky"){labPdfPreload();labPLoad()}
   if(S.module==="sklad")loadOrders();
