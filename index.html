@@ -2207,7 +2207,7 @@ const LABP=(()=>{
   function pages(items){const q=[];items.forEach(it=>{for(let i=0;i<it.q;i++)q.push(it)});const out=[];for(let i=0;i<q.length;i+=24)out.push(q.slice(i,i+24));return out}
   function wrapName(name,maxW,maxH,maxLines){
     const w=String(name||"").trim().split(/\s+/).filter(Boolean);
-    for(let pt=14;pt>=7;pt-=0.5){
+    for(let pt=18;pt>=7;pt-=0.5){   /* název až 18 pt (cena 24 pt), krátké názvy větší – 8. 12. 2026 */
       const L=pt*0.3528,step=L*1.08,maxL=Math.min(maxLines,Math.max(1,Math.floor((maxH-L)/step)+1));
       const lines=[];let cur="",ok=true;
       for(const x of w){const t=cur?cur+" "+x:x;if(mm(t,true,pt)<=maxW)cur=t;else{if(!cur){ok=false;break}lines.push(cur);cur=x;if(mm(cur,true,pt)>maxW){ok=false;break}}}
