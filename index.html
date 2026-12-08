@@ -2542,7 +2542,8 @@ function labImgPrint(){
 function labPrint(){
   const pg=labPages();if(!pg.length)return;
   if(IOS){labPdf();return}
-  if(MOBIL){labImgPrint();return}
+  /* Android i v režimu „verze pro počítač“ (UA bez „Android“, ale dotykový Linux) → tisk obrázku */
+  if(MOBIL||(navigator.maxTouchPoints>0&&/Linux|X11|CrOS/i.test(navigator.userAgent)&&!/Windows/i.test(navigator.userAgent))){labImgPrint();return}
   let box=$("#labPrint");if(!box){box=document.createElement("div");box.id="labPrint";document.body.appendChild(box)}
   const dat=labDatum();
   box.innerHTML=labIsP()?pg.map(s=>`<div class="lpage">${LABP.svg(s,{preview:false,datum:dat})}</div>`).join(""):pg.map((s,i)=>`<div class="lpage">${LAB.svg(s,{preview:false,showNum:S.lab.showNum,usedQ:S.lab.usedQ,first:i===0})}</div>`).join("");
