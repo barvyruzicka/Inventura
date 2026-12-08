@@ -2273,7 +2273,7 @@ const fmtKc2=n=>Number(n).toLocaleString("cs-CZ",{minimumFractionDigits:2,maximu
 /* údaje na štítek do prodejny pro jedno zboží */
 function labPInfo(cis){
   const r=itemRow(cis),mp=(S.lab.pm||{})[cis]||["",""];
-  const n=mp[0]||(r?r[0]:cis),mj=r&&r[4]?r[4]:"",cena=r&&r[5]!==""&&+r[5]>0?+r[5]:0;
+  let n=mp[0]||(r?r[0]:cis);const mj=r&&r[4]?r[4]:"",cena=r&&r[5]!==""&&+r[5]>0?+r[5]:0;
   const mjn=norm(mj).replace(/\./g,"");let jc="",jcs="",bal=null;
   let balTxt="";
   if(["kg","l","m"].includes(mjn)){balTxt="1 "+mjn;jc=cena?`cena za 1 ${mjn}`:"";}
@@ -2283,9 +2283,14 @@ function labPInfo(cis){
   /* měrná jednotka a měrná cena přímo z Cézaru (export 03) mají přednost před výpočtem z názvu */
   const mjC=r&&r[9]?String(r[9]).trim():"",mcC=r&&+r[10]>0?+r[10]:0;
   if(mjC&&mcC&&!["kg","l","m"].includes(mjn)){jcs=`1 ${mjC} = ${fmtKc2(mcC)}`;jc=(balTxt?balTxt+" · ":"")+jcs+" (Cézar)"}
-  return {cis,n,mj,cena,jc,jcs,bal,balTxt,balRuc:mp[1]||""};
+  /* velikost balení se tiskne zvlášť vedle QR → z názvu z Cézaru se vynechá („Motip ACRYL RAL 1001 400ml“ → „… RAL 1001“); ručně upravený název se nemění */
+  const auto=bal&&S.lab.bezBal?labBezBal(r?r[0]:cis):(r?r[0]:cis);
+  if(!mp[0])n=auto;
+  return {cis,n,auto,mj,cena,jc,jcs,bal,balTxt,balRuc:mp[1]||""};
 }
 const labIsP=()=>S.lab.type==="prodejna";
+function labBezBal(name){const s=String(name||"");const re=/(\d+(?:[.,]\d+)?)\s*(kg|g|l|ml|m)(?![a-zA-ZÀ-ž0-9])/gi;let m,last=null;while((m=re.exec(s)))last=m;
+  if(!last||/[^\s,.;)\]]/.test(s.slice(last.index+last[0].length)))return s;const t=(s.slice(0,last.index)+s.slice(last.index+last[0].length)).replace(/\s+([,.;\/-])?\s*$/,"").replace(/\s{2,}/g," ").trim();return t||s}
 function labPRows(){return (S.lab.pq||[]).filter(x=>x[1]>0)}
 /* společný seznam v tabulce: změny se posílají dávkou (vložení seznamu z Cézaru = jedno volání) */
 let labOpT=null,labOpQ=[],labPBusy=false;
@@ -2315,7 +2320,7 @@ function labPAdd(cis,q=1){cis=String(cis||"").trim();if(!cis)return false;labOp(
 const labDatum=()=>"";   /* datum tisku na štítku vypnuto 8. 12. 2026 (nechtějí ho) – vrátit: `tisk d. m. rrrr` */
 function labRefreshP(){const a=document.activeElement;if(a&&/INPUT|TEXTAREA/.test(a.tagName)&&a.closest("#main"))labRefresh();else render()}
 /* stav modulu: skladové štítky – seznam ke tisku a upravené názvy si pamatuje tento počítač; štítky do prodejny jsou v tabulce (pq, pm) */
-S.lab={items:store.get("lab.items",[]),names:store.get("lab.names",{}),showNum:store.get("lab.num",true),usedQ:[],page:0,q:"",res:null,paste:false,type:store.get("lab.type","prodejna"),pq:[],pm:{}};
+S.lab={items:store.get("lab.items",[]),names:store.get("lab.names",{}),showNum:store.get("lab.num",true),usedQ:[],page:0,q:"",res:null,paste:false,type:store.get("lab.type","prodejna"),pq:[],pm:{},bezBal:store.get("lab.bezBal",true)};
 const labSave=()=>{store.set("lab.items",S.lab.items);store.set("lab.names",S.lab.names)};
 const labName=it=>S.lab.names[it.cis]!=null?S.lab.names[it.cis]:it.n;
 function labPrintable(){if(labIsP())return labPRows().map(x=>Object.assign(labPInfo(x[0]),{q:x[1]}));return S.lab.items.filter(it=>it.q>0&&LAB.encodable(it.cis)).map(it=>({cis:it.cis,n:labName(it),q:it.q}))}
@@ -2384,6 +2389,7 @@ function viewLabP(){
       <p class="hint" style="margin:0">Seznam je společný – co přidáte v telefonu v prodejně, vytisknete pak na PC.</p>
     </section>
     <section class="panel"><div class="row" style="justify-content:space-between"><h2>Ke tisku${rows.length?` (${rows.length})`:""}</h2>${rows.length?`<button type="button" class="linkbtn" data-lab="pclear">${S.labConfClear?"Opravdu vymazat? Klikněte znovu":"Vymazat seznam"}</button>`:""}</div>
+      <label class="toggle"><input type="checkbox" id="labBezBal" ${L.bezBal?"checked":""}> Velikost balení (400 ml…) vynechat z názvu – tiskne se zvlášť vedle QR kódu</label>
       ${!L.pLoaded?`<p class="hint" style="margin:0">Načítám seznam…</p>`:rows.length?`<p class="hint" style="margin:0">Název na štítku můžete zkrátit. Velikost balení (pro cenu za kg / l / m) se bere z názvu – když tam není nebo je špatně, dopište ji. Obojí si Tukan u čísla zboží zapamatuje.</p><div class="lablist">${list}</div>`:`<p class="hint" style="margin:0">Zatím nic. Naskenujte zboží, najděte ho nahoře, nebo vložte seznam z Cézaru.</p>`}
     </section>
     <section class="panel"><p style="margin:0" id="labSum">${labSummary()}</p>
@@ -2536,7 +2542,7 @@ let labT;document.addEventListener("input",e=>{
   if(S.module!=="stitky")return;
   if(e.target.id==="labq"){clearTimeout(labT);labT=setTimeout(()=>labSearch(false),200)}
   if(e.target.dataset.labpn!=null||e.target.dataset.labpb!=null){const c=e.target.dataset.labpn??e.target.dataset.labpb,r=itemRow(c),m=(S.lab.pm||{})[c]||["",""];
-    if(e.target.dataset.labpn!=null){const v=e.target.value.trim(),nm=r&&v===String(r[0]).trim()?"":v;labOp({op:"map",cis:c,nm,bal:m[1]});e.target.classList.toggle("edited",!!nm);const rb=e.target.parentNode.querySelector("[data-lab=preset]");if(rb)rb.hidden=!nm}
+    if(e.target.dataset.labpn!=null){const v=e.target.value.trim(),nm=v===String(labPInfo(c).auto).trim()||(r&&v===String(r[0]).trim())?"":v;labOp({op:"map",cis:c,nm,bal:m[1]});e.target.classList.toggle("edited",!!nm);const rb=e.target.parentNode.querySelector("[data-lab=preset]");if(rb)rb.hidden=!nm}
     else{labOp({op:"map",cis:c,nm:m[0],bal:e.target.value.trim()});const sp=document.querySelector(`[data-labjc="${CSS.escape(c)}"]`);if(sp)sp.textContent=labPInfo(c).jc||"cena za jednotku: doplňte balení"}
     clearTimeout(labT);labT=setTimeout(labRefresh,150);return}
   if(e.target.dataset.labn!=null){const it=S.lab.items[+e.target.dataset.labn];if(!it)return;const v=e.target.value;
@@ -2544,7 +2550,7 @@ let labT;document.addEventListener("input",e=>{
     e.target.classList.toggle("edited",S.lab.names[it.cis]!=null);const rb=e.target.parentNode.querySelector("[data-lab=reset]");if(rb)rb.hidden=S.lab.names[it.cis]==null;
     labSave();clearTimeout(labT);labT=setTimeout(labRefresh,150)}
 });
-document.addEventListener("change",e=>{if(e.target.id==="labNum"){S.lab.showNum=e.target.checked;store.set("lab.num",S.lab.showNum);labRefresh()}});
+document.addEventListener("change",e=>{if(e.target.id==="labBezBal"){S.lab.bezBal=e.target.checked;store.set("lab.bezBal",S.lab.bezBal);render();return}if(e.target.id==="labNum"){S.lab.showNum=e.target.checked;store.set("lab.num",S.lab.showNum);labRefresh()}});
 if(document.fonts&&document.fonts.load)Promise.all([document.fonts.load('700 20px "Barlow Condensed"'),document.fonts.load('500 20px "Barlow"')]).then(()=>{if(S.module==="stitky")labRefresh()}).catch(()=>{});
 
 /* ---------- events ---------- */
