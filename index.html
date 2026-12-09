@@ -1266,11 +1266,13 @@ async function supAction(act,sup,b){
     if(S.oconf!=="cz|"+sup){S.oconf="cz|"+sup;render();return}
     S.oconf=null;
     const ok=g.filter(r=>r[4]&&!r[13]), bez=g.filter(r=>!r[4]).length, bal=ok.filter(r=>r[8]==="bal"&&!kpcFor(r[4],r[9])).length;
-    const items=ok.map(r=>({id:r[0],cis:r[4],q:Math.round(r[7]*(r[8]==="bal"?kpcFor(r[4],r[9])||1:1)*1000)/1000,note:String(r[9]||"")}));
+    /* balení bez známého počtu ks: do Cézaru jde počet balení a do Poznámky „N bal. – doplnit ks“, ať je to v objednávce vidět */
+    const items=ok.map(r=>{const k=r[8]==="bal"?kpcFor(r[4],r[9]):1, nb=r[8]==="bal"&&!k;
+      return {id:r[0],cis:r[4],q:Math.round(r[7]*(k||1)*1000)/1000,note:[String(r[9]||""),nb?fmt(r[7])+" bal. – doplnit počet ks":""].filter(Boolean).join(" · ")}});
     S.ozBusy=sup;render();
     try{const r=await ordPost({a:"ord_cz",sup,items});
       S.ord.rows.forEach(x=>{if(items.some(i=>i.id===x[0]))x[13]=r.cislo});
-      toast(`Objednávka ${r.cislo} pro ${r.dod} bude v Cézaru do 10 minut (Vydané objednávky). Zkontrolujte ji a odešlete e-mailem – Tukan ji pak sám označí jako objednanou.`+(bal?` · ${bal} pol. v baleních bez počtu ks – zkontrolujte množství`:"")+(bez?` · ${bez} pol. bez kódu dopište ručně`:""),10000);
+      toast(`Objednávka ${r.cislo} pro ${r.dod} bude v Cézaru nejpozději do hodiny (Vydané objednávky). Zkontrolujte ji a odešlete e-mailem – Tukan ji pak sám označí jako objednanou.`+(bal?` · ${bal} pol. v baleních bez počtu ks – zkontrolujte množství`:"")+(bez?` · ${bez} pol. bez kódu dopište ručně`:""),10000);
     }catch(err){if(err.message==="pin"){}
       else if(err.message==="ic"||err.message==="ic2")toast(`Nevím jistě, která firma v Cézaru je „${sup}“. V Google tabulce v listu Dodavatelé doplňte u ní sloupec IČ – nebo zatím použijte „Uložit soubor pro Cézar“.`,9000);
       else if(err.message==="nic")toast("Tyto položky už v Cézaru jsou.");
