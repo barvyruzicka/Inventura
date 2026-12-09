@@ -1408,7 +1408,8 @@ function dlCard(key){
     <form id="dlForm" style="display:flex;flex-direction:column;gap:8px" autocomplete="off">
       <div class="qty"><button type="button" class="btn" data-step="-1" aria-label="Méně">−</button><input type="text" inputmode="decimal" id="qty" value="${ex?fmt(ex.qty):1}" aria-label="Počet" enterkeyhint="done"><button type="button" class="btn" data-step="1" aria-label="Více">+</button></div>
       <input type="text" id="onote" placeholder="Poznámka (odstín, balení…)" aria-label="Poznámka" value="${ex?esc(ex.note||""):""}">
-      <label style="display:flex;align-items:center;gap:8px;justify-content:space-between"><span>Cena za ${esc(rc&&rc[4]||"kus")} s DPH${rc&&+rc[5]>0?` <span class="hint">(Cézar ${esc(fmtKc(rc[5]))})</span>`:""}</span><input type="text" id="dcena" inputmode="decimal" autocomplete="off" style="max-width:140px;text-align:right" value="${esc(ex&&ex.cena?cenaIn(ex.cena):(rc&&+rc[5]>0?cenaIn(rc[5]):""))}" placeholder="Kč" aria-label="Cena za kus s DPH"></label>
+      <label style="display:flex;align-items:center;gap:8px;justify-content:space-between"><span>Cena za ${esc(rc&&rc[4]||"kus")} s DPH${rc&&+rc[5]>0?` <span class="hint">(Cézar ${esc(fmtKc(rc[5]))})</span>`:""}</span><span style="display:flex;gap:6px;align-items:center"><button type="button" class="btn" id="dcenaPlus" title="Přičíst (např. pigment)" aria-label="Přičíst k ceně" style="min-width:44px;padding:6px 10px">+</button><input type="text" id="dcena" inputmode="decimal" autocomplete="off" style="max-width:140px;text-align:right" value="${esc(ex&&ex.cena?cenaIn(ex.cena):(rc&&+rc[5]>0?cenaIn(rc[5]):""))}" placeholder="Kč" aria-label="Cena za kus s DPH"></span></label>
+      <div class="hint" id="dcenaSum" style="text-align:right;min-height:1.2em"></div>
       <p class="hint" style="margin:0">Cenu přepište jen když se liší (např. autobarva podle ceny na výrobku) – jinak ji spočítá Cézar.</p>
       <button class="btn primary big" type="submit">${ex?"Uložit nový počet":"Přidat na dodací list"}</button>
       ${ex&&!key.startsWith("#")?`<button class="btn" type="button" id="dlAddNew">+ Přidat jako nový řádek (jiná cena / odstín)</button>`:""}
@@ -1420,7 +1421,7 @@ function dlSubmitItem(){
   const d=dlDraft(), key=S.current; if(!key)return;
   const q=parseQ($("#qty").value); if(isNaN(q)||q<=0){toast("Zadejte počet");return}
   const note=($("#onote")?.value||"").trim();
-  const cTxt=($("#dcena")?.value||"").replace(/\s+/g,"").replace(/kč$/i,"").replace(",",".");
+  const cTxt=cenaEval($("#dcena")?.value||"");
   if(cTxt!==""&&!(+cTxt>0&&+cTxt<1e6)){toast("Cena musí být číslo větší než 0");return}
   const cr=key.startsWith("#")?null:itemRow(key), cAll=cTxt===""?0:Math.round(+cTxt*100)/100;
   /* posílá se jen cena, která se liší od Cézaru (u zboží bez kódu vždy, když je zadaná) */
@@ -1435,6 +1436,15 @@ function dlSubmitItem(){
     d.items.push({cis:free?"":key,nm,ean:free?(S.freeEan||""):(r&&r[1]||""),qty:q,note,cena});toast(`Přidáno: ${nm} · ${fmt(q)}`+(cena?` · ${fmtKc(cena)}`:""))}
   dlSaveDraft(); S.freeEan=""; S.current=null; S.query=""; S.resetCode=true; afterSave();
 }
+/* cena na dodáku jde zadat i jako součet: „389+45“ (báze + pigment) → 434 */
+function cenaEval(v){
+  const t=String(v||"").replace(/\s+/g,"").replace(/kč/ig,"").replace(/,/g,".");
+  if(!/^[0-9.]+([+-][0-9.]+)*$/.test(t))return t;
+  const n=t.match(/[+-]?[0-9.]+/g).reduce((a,x)=>a+(+x),0);
+  return isFinite(n)?String(Math.round(n*100)/100):t;
+}
+document.addEventListener("input",e=>{if(e.target&&e.target.id==="dcena"){const o=$("#dcenaSum");if(!o)return;const v=e.target.value;o.textContent=/\d\s*[+-]\s*\d/.test(v)&&!isNaN(+cenaEval(v))?"= "+fmtKc(+cenaEval(v)):""}});
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("#dcenaPlus");if(!b)return;const i=$("#dcena");if(!i)return;i.value=i.value.replace(/\s+$/,"")+"+";i.focus();try{i.setSelectionRange(i.value.length,i.value.length)}catch(x){}});
 /* --- podpis --- */
 const SIG={pts:[],cur:null};
 function sigInit(){
