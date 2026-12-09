@@ -2216,7 +2216,7 @@ function exportCsv(){
 /* Typy štítků: zatím regálový štítek na A4 samolepku dělenou na 4 díly (10,5 × 14,85 cm),
    4 × 12 štítků po 52,5 × 24,75 mm. Další typy se přidají do LAB_TYPES. */
 const LAB_TYPES=[{id:"prodejna",name:"Do prodejny (s cenou)",desc:"Obyčejný papír A4 · 24 štítků 60 × 33 mm · QR kód, název, číslo zboží, MJ, cena s DPH a cena za jednotku · seznam je společný pro všechny (telefon i PC)"},
-  {id:"regal",name:"Skladový regál",desc:"Samolepka A4 dělená na 4 díly · 48 štítků 52,5 × 24,75 mm · název + čárový kód · seznam jen v tomto zařízení"}];
+  {id:"regal",name:"Skladový regál",desc:"Samolepka A4 dělená na 4 díly · 48 štítků 52,5 × 24,75 mm · číslo zboží, název, QR kód a velikost balení (bez ceny) · seznam jen v tomto zařízení"}];
 const LAB=(()=>{
   const C128=["212222", "222122", "222221", "121223", "121322", "131222", "122213", "122312", "132212", "221213", "221312", "231212", "112232", "122132", "122231", "113222", "123122", "123221", "223211", "221132", "221231", "213212", "223112", "312131", "311222", "321122", "321221", "312212", "322112", "322211", "212123", "212321", "232121", "111323", "131123", "131321", "112313", "132113", "132311", "211313", "231113", "231311", "112133", "112331", "132131", "113123", "113321", "133121", "313121", "211331", "231131", "213113", "213311", "213131", "311123", "311321", "331121", "312113", "312311", "332111", "314111", "221411", "431111", "111224", "111422", "121124", "121421", "141122", "141221", "112214", "112412", "122114", "122411", "142112", "142211", "241211", "221114", "413111", "241112", "134111", "111242", "121142", "121241", "114212", "124112", "124211", "411212", "421112", "421211", "212141", "214121", "412121", "111143", "111341", "131141", "114113", "114311", "411113", "411311", "113141", "114131", "311141", "411131", "211412", "211214", "211232", "2331112"];
   const G={pageW:210,pageH:297,cols:4,rows:12,cellW:52.5,cellH:24.75,side:2,barH:10,barBottom:3,module:0.27,minModule:0.19,bwr:0.05}; /* varianta J ze zkušebního archu 20. 11. 2026 – nejlépe čitelná po tisku */
@@ -2258,29 +2258,30 @@ const LAB=(()=>{
       if(!noV(x+G.cellW))ops.push({t:"l",x1:x+G.cellW,y1:y,x2:x+G.cellW,y2:y+G.cellH});
       if(!noH(y))ops.push({t:"l",x1:x,y1:y,x2:x+G.cellW,y2:y});
       if(!noH(y+G.cellH))ops.push({t:"l",x1:x,y1:y+G.cellH,x2:x+G.cellW,y2:y+G.cellH});
-      const barTop=G.cellH-G.barBottom-G.barH, numBase=barTop-0.8, top=y+3.0;
-      const bottom=y+(showNum?numBase-2.3:barTop-0.9), area=bottom-top, name=String(it.n||"").trim();
+      /* od 9. 12. 2026 vzhled jako štítky do prodejny, jen bez ceny: nahoře číslo zboží, uprostřed název, dole QR + velikost balení */
+      const p=G.side, R=x+G.cellW-p;
+      ops.push({t:"t",x:x+p,y:y+3.3,s:it.cis,size:7,bold:false,a:"start"});
+      const top=y+4.3, bot=y+11.9, area=bot-top, name=String(it.n||"").trim();
       if(name){
         let best=null;
-        for(let sz=14;sz>=7&&!best;sz-=0.5){
+        for(let sz=13;sz>=6.5&&!best;sz-=0.5){
           const L=sz*0.3528;
           if(measure(name,true,sz)<=maxW&&L<=area+.01){best={lines:[name],size:sz};break}
-          if(2*L*1.05>area+.01)continue;
+          if(L+L*1.05>area+.01)continue;
           const w=name.split(/\s+/);let pick=null,pw=1e9;
           for(let i=1;i<w.length;i++){const a=w.slice(0,i).join(" "),b=w.slice(i).join(" "),wa=measure(a,true,sz),wb=measure(b,true,sz),m=Math.max(wa,wb);if(wa<=maxW&&wb<=maxW&&m<pw){pw=m;pick=[a,b]}}
           if(pick)best={lines:pick,size:sz};
         }
-        if(!best){const sz=7,w=name.split(/\s+/);let a="";while(w.length&&measure((a?a+" ":"")+w[0],true,sz)<=maxW)a=(a?a+" ":"")+w.shift();
+        if(!best){const sz=6.5,w=name.split(/\s+/);let a="";while(w.length&&measure((a?a+" ":"")+w[0],true,sz)<=maxW)a=(a?a+" ":"")+w.shift();
           if(!a)a=fit(w.shift()||"",true,sz,maxW,sz).text;best={lines:w.length?[a,fit(w.join(" "),true,sz,maxW,sz).text]:[a],size:sz}}
         const L=best.size*0.3528,step=L*1.05,bh=L+(best.lines.length-1)*step,b0=top+(area-bh)/2+L*0.78;
         best.lines.forEach((ln,i)=>ops.push({t:"t",x:cx,y:b0+i*step,s:ln,size:best.size,bold:true}));
       }
-      if(showNum){const c=fit(it.cis,false,6.5,maxW,5);ops.push({t:"t",x:cx,y:y+numBase,s:c.text,size:c.size,bold:false})}
-      if(encodable(it.cis)){
-        const w=modules(it.cis),tot=w.reduce((a,b)=>a+b,0),mod=Math.max(G.minModule,Math.min(G.module,(maxW-1)/tot));
-        let bx=cx-tot*mod/2;const by=y+barTop;
-        for(let i=0;i<w.length;i++){if(i%2===0)ops.push({t:"r",x:bx+G.bwr/2,y:by,w:Math.max(0.05,w[i]*mod-G.bwr),h:G.barH});bx+=w[i]*mod}
-      }
+      ops.push({t:"l",x1:x+p,y1:y+12.5,x2:R,y2:y+12.5,dark:true});
+      const qs=10.2, qy=y+G.cellH-1.6-qs, m=typeof LABP!=="undefined"?LABP.qr(it.cis):null;
+      if(m){const n=m.length,sq=qs/n;for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(m[r][c])ops.push({t:"r",x:x+p+c*sq,y:qy+r*sq,w:sq+0.02,h:sq+0.02})}
+      if(it.bal){const mx=x+p+qs+2,mw=R-mx;let bs=13;while(bs>7&&measure(it.bal,true,bs)>mw)bs-=0.5;
+        ops.push({t:"t",x:mx+mw/2,y:qy+qs/2+bs*0.3528*0.38,s:fit(it.bal,true,bs,mw,bs).text,size:bs,bold:true})}
     });
     return ops;
   }
@@ -2292,11 +2293,11 @@ const LAB=(()=>{
       for(let r=1;r<12;r++)s+=`<line x1="0" y1="${r*G.cellH}" x2="210" y2="${r*G.cellH}" stroke="#ecebe6" stroke-width=".2"/>`;
     }
     const ops=layout(slots,showNum);
-    ops.forEach(o=>{if(o.t==="l")s+=`<line x1="${o.x1}" y1="${o.y1}" x2="${o.x2}" y2="${o.y2}" stroke="#8c8c8c" stroke-width=".2"/>`});
+    ops.forEach(o=>{if(o.t==="l")s+=`<line x1="${o.x1}" y1="${o.y1}" x2="${o.x2}" y2="${o.y2}" stroke="${o.dark?"#555":"#8c8c8c"}" stroke-width="${o.dark?".25":".2"}"/>`});
     if(preview){s+='<line x1="105" y1="0" x2="105" y2="297" stroke="#d9603f" stroke-width=".5" stroke-dasharray="2 1.5"/><line x1="0" y1="148.5" x2="210" y2="148.5" stroke="#d9603f" stroke-width=".5" stroke-dasharray="2 1.5"/>'}
     ops.forEach(o=>{
       if(o.t==="r")s+=`<rect x="${o.x.toFixed(3)}" y="${o.y.toFixed(3)}" width="${o.w.toFixed(3)}" height="${o.h}" fill="#000"/>`;
-      else if(o.t==="t")s+=`<text x="${o.x}" y="${o.y.toFixed(3)}" font-family='${o.bold?NAME_FONT:NUM_FONT}' font-weight="${o.bold?700:500}" font-size="${(o.size*0.35278).toFixed(3)}" text-anchor="middle" fill="#000">${esc(o.s)}</text>`;
+      else if(o.t==="t")s+=`<text x="${o.x}" y="${o.y.toFixed(3)}" font-family='${o.bold?NAME_FONT:NUM_FONT}' font-weight="${o.bold?700:500}" font-size="${(o.size*0.35278).toFixed(3)}" text-anchor="${o.a||"middle"}" fill="#000">${esc(o.s)}</text>`;
     });
     if(preview&&first&&usedQ.length<4)usedQ.forEach(q=>{const x=(q%2)*105,y=Math.floor(q/2)*148.5;
       s+=`<rect x="${x+2}" y="${y+2}" width="101" height="144.5" fill="#f1efe9" rx="2"/><text x="${x+52.5}" y="${y+75}" font-size="5" text-anchor="middle" fill="#9a958b" font-family='${NUM_FONT}'>pole už chybí</text>`});
@@ -2448,7 +2449,7 @@ function labRefreshP(){const a=document.activeElement;if(a&&/INPUT|TEXTAREA/.tes
 S.lab={items:store.get("lab.items",[]),names:store.get("lab.names",{}),showNum:store.get("lab.num",true),usedQ:[],page:0,q:"",res:null,paste:false,type:store.get("lab.type","prodejna"),pq:[],pm:{},bezBal:store.get("lab.bezBal",true)};
 const labSave=()=>{store.set("lab.items",S.lab.items);store.set("lab.names",S.lab.names)};
 const labName=it=>S.lab.names[it.cis]!=null?S.lab.names[it.cis]:it.n;
-function labPrintable(){if(labIsP())return labPRows().map(x=>Object.assign(labPInfo(x[0]),{q:x[1]}));return S.lab.items.filter(it=>it.q>0&&LAB.encodable(it.cis)).map(it=>({cis:it.cis,n:labName(it),q:it.q}))}
+function labPrintable(){if(labIsP())return labPRows().map(x=>Object.assign(labPInfo(x[0]),{q:x[1]}));return S.lab.items.filter(it=>it.q>0&&String(it.cis||"").trim()).map(it=>{const p=labPInfo(it.cis);return {cis:it.cis,n:S.lab.names[it.cis]!=null?S.lab.names[it.cis]:(itemRow(it.cis)?p.auto:it.n),bal:p.balTxt&&!/^1 (kg|l|m)$/.test(p.balTxt)?p.balTxt:"",q:it.q}})}
 function labPages(){return labIsP()?LABP.pages(labPrintable()):LAB.pages(labPrintable(),S.lab.usedQ)}
 function labAdd(cis,n,q=1){
   if(labIsP())return labPAdd(cis,q);
