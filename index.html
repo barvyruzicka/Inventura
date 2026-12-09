@@ -2837,7 +2837,8 @@ window.addEventListener("online",()=>{flush();poll()});
 
 /* rozkliknuté objednávky se po 2 minutách bez dotyku samy sbalí, ať je seznam přehledný */
 const OSBAL_MS=120000; S.oAct=Date.now();
-["click","input","keydown","touchstart","scroll"].forEach(ev=>document.addEventListener(ev,()=>{S.oAct=Date.now()},{passive:true,capture:true}));
+/* jen skutečný dotyk člověka – ne „scroll“, ten se spouští i sám při obnovení seznamu každých 10 s a sbalení pak nikdy nenastalo */
+["click","input","keydown","touchstart","touchmove","wheel"].forEach(ev=>document.addEventListener(ev,()=>{S.oAct=Date.now()},{passive:true,capture:true}));
 setInterval(()=>{
   if(!S.oopen.size||Date.now()-S.oAct<OSBAL_MS||(S.vit&&(S.vit.busy||S.vit.need))||(S.sok&&(S.sok.busy||S.sok.need||(S.sok.fill&&!S.sok.fill.done))))return;
   const a=document.activeElement;if(a&&/INPUT|TEXTAREA/.test(a.tagName)&&a.closest("#main"))return;
