@@ -628,7 +628,7 @@ function render(){
   const ae=document.activeElement, keep=ae&&ae.id; let sel=null; try{sel=keep&&ae.selectionStart}catch(e){}
   const vals={}, prevCard=S.renderedCard;
   document.querySelectorAll("#main input[type=text],#main input[type=search],#main input[type=url]").forEach(i=>{if(i.id)vals[i.id]=i.value});
-  if(S.current!==prevCard){delete vals.qty;delete vals.onote;delete vals.ofree}
+  if(S.current!==prevCard){delete vals.qty;delete vals.onote;delete vals.ofree;delete vals.dname}
   if(S.resetCode){delete vals.code;S.resetCode=false}
   $("#main").innerHTML=!API?viewSetup():(!S.name||S.newPin)?viewLogin():ord?(S.oview==="list"?viewOrdList():viewOrdAdd()):dod?(S.dprint?viewDlPrint():S.dview==="list"?viewDlList():viewDlNew()):lab?viewLab():fak?viewFak():skl?viewSklad():!inv?viewHome():S.view==="scan"?viewScan():S.view==="overview"?viewOverview():viewSettings();
   for(const id in vals){const el=document.getElementById(id);if(el)el.value=vals[id]}
@@ -1408,6 +1408,7 @@ function dlCard(key){
     <form id="dlForm" style="display:flex;flex-direction:column;gap:8px" autocomplete="off">
       <div class="qty"><button type="button" class="btn" data-step="-1" aria-label="Méně">−</button><input type="text" inputmode="decimal" id="qty" value="${ex?fmt(ex.qty):1}" aria-label="Počet" enterkeyhint="done"><button type="button" class="btn" data-step="1" aria-label="Více">+</button></div>
       <input type="text" id="onote" placeholder="Poznámka (odstín, balení…)" aria-label="Poznámka" value="${ex?esc(ex.note||""):""}">
+      ${free&&!ex?"":`<label style="display:flex;flex-direction:column;gap:4px"><span class="hint">Název na dodáku (např. hmotnost namíchané barvy – karta v Cézaru se nemění)</span><input type="text" id="dname" aria-label="Název na dodáku" value="${esc(ex?ex.nm:(r?r[0]:key))}"></label>`}
       <label style="display:flex;align-items:center;gap:8px;justify-content:space-between"><span>Cena za ${esc(rc&&rc[4]||"kus")} s DPH${rc&&+rc[5]>0?` <span class="hint">(Cézar ${esc(fmtKc(rc[5]))})</span>`:""}</span><span style="display:flex;gap:6px;align-items:center"><button type="button" class="btn" id="dcenaPlus" title="Přičíst (např. pigment)" aria-label="Přičíst k ceně" style="min-width:44px;padding:6px 10px">+</button><input type="text" id="dcena" inputmode="decimal" autocomplete="off" style="max-width:140px;text-align:right" value="${esc(ex&&ex.cena?cenaIn(ex.cena):(rc&&+rc[5]>0?cenaIn(rc[5]):""))}" placeholder="Kč" aria-label="Cena za kus s DPH"></span></label>
       <div class="hint" id="dcenaSum" style="text-align:right;min-height:1.2em"></div>
       <p class="hint" style="margin:0">Cenu přepište jen když se liší (např. autobarva podle ceny na výrobku) – jinak ji spočítá Cézar.</p>
@@ -1420,16 +1421,16 @@ function dlCard(key){
 function dlSubmitItem(){
   const d=dlDraft(), key=S.current; if(!key)return;
   const q=parseQ($("#qty").value); if(isNaN(q)||q<=0){toast("Zadejte počet");return}
-  const note=($("#onote")?.value||"").trim();
+  const note=($("#onote")?.value||"").trim(), dnm=($("#dname")?.value||"").replace(/\s+/g," ").trim().slice(0,200);
   const cTxt=cenaEval($("#dcena")?.value||"");
   if(cTxt!==""&&!(+cTxt>0&&+cTxt<1e6)){toast("Cena musí být číslo větší než 0");return}
   const cr=key.startsWith("#")?null:itemRow(key), cAll=cTxt===""?0:Math.round(+cTxt*100)/100;
   /* posílá se jen cena, která se liší od Cézaru (u zboží bez kódu vždy, když je zadaná) */
   const cena=cAll>0&&!(cr&&+cr[5]>0&&cenaEq(cAll,cr[5]))?cAll:0;
   let ex=key.startsWith("#")?d.items[+key.slice(1)]:(key!=="__free__"&&!S.dlNew?d.items.find(y=>y.cis===key):null);
-  if(ex){ex.qty=q;ex.note=note;const er=ex.cis?itemRow(ex.cis):null;ex.cena=cAll>0&&!(er&&+er[5]>0&&cenaEq(cAll,er[5]))?cAll:0;toast(`Změněno: ${ex.nm} · ${fmt(q)}`)}
+  if(ex){ex.qty=q;ex.note=note;if(dnm)ex.nm=dnm;const er=ex.cis?itemRow(ex.cis):null;ex.cena=cAll>0&&!(er&&+er[5]>0&&cenaEq(cAll,er[5]))?cAll:0;toast(`Změněno: ${ex.nm} · ${fmt(q)}`)}
   else{const free=key==="__free__", r=free?null:itemRow(key);
-    const nm=free?($("#ofree").value.trim()):(r?r[0]:key); if(!nm){toast("Napište název zboží");return}
+    const nm=free?($("#ofree").value.trim()):(dnm||(r?r[0]:key)); if(!nm){toast("Napište název zboží");return}
     /* kelímek k autobarvě přidává Cézar sám – nezapsat ho omylem podruhé */
     const kel=x=>/kel[ií]mek/i.test(x||""), aut=x=>/autobarva/i.test(x||"");
     if(!free&&((kel(nm)&&d.items.some(y=>aut(y.nm)))||(aut(nm)&&d.items.some(y=>kel(y.nm))))&&!confirm("Kelímek k autobarvě přidá Cézar sám.\nOpravdu přidat?"))return;
