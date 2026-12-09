@@ -892,7 +892,7 @@ function omPanel(){
         <input type="text" inputmode="decimal" data-mq="${esc(cis)}" value="${esc(v.qty)}" aria-label="Počet" style="width:64px;text-align:center">
         <button type="button" class="chip" data-munit="${esc(cis)}" aria-pressed="${v.unit==="bal"}">${v.unit==="bal"?"bal.":"ks"}</button>
         <button type="button" class="btn" data-mdel="${esc(cis)}" aria-label="Odebrat">✕</button></span>
-      <span class="s">${esc(cis)}${v.unit==="bal"?(kpc?` · = ${fmt((parseQ(v.qty)||0)*kpc)} ks`:" · počet kusů v balení neznám"):""}
+      <span class="s">${esc(cis)}${v.unit==="bal"?(kpc?` · = ${fmt((parseQ(v.qty)||0)*kpc)} ks`:" · počet kusů v balení neznám"):(kpc>1&&(parseQ(v.qty)||0)<kpc?` · <b style="color:var(--bad,#c33)">v balení ${fmt(kpc)} ks – nemá být „bal.“?</b>`:"")}
         ${fx?"":` · <select data-msup="${esc(cis)}" aria-label="Dodavatel"><option value="">Nezařazeno (přiřadím později)</option>${sups.map(n=>`<option${v.sup===n?" selected":""}>${esc(n)}</option>`).join("")}</select>`}</span>
     </div>`}).join("")}</div>
     <div class="oacts"><button class="btn primary big" type="button" id="omSave">Zapsat ${list.length} pol. do objednávky</button><button class="btn" type="button" id="omClear">Zrušit výběr</button></div></section>
@@ -994,7 +994,7 @@ function ovarsInit(key){
 function orderCard(key){
   const free=key==="__free__", r=free?null:itemRow(key);
   const fx=S.ofix&&S.ofix!=="*"?S.ofix:"";
-  if(S.osupFor!==key){S.osupFor=key;S.ovarsKey=null;S.ovars=null;S.osup=fx||(free?null:(supGuess(key)||null));S.ochange=false}
+  if(S.osupFor!==key){S.osupFor=key;S.ovarsKey=null;S.ovars=null;S.osup=fx||(free?null:(supGuess(key)||null));S.ochange=false;S.obalAsk=null}
   ovarsInit(key);
   const showSup=fx?(S.ochange||S.osup!==fx):(S.ochange||!S.osup);
   const kpc=free?0:kpcOf(key);
@@ -1020,6 +1020,9 @@ function orderCard(key){
       <div class="supgrid">${sups.map(x=>`<button type="button" class="chip" data-osup="${esc(x[0])}" aria-pressed="${S.osup===x[0]}">${esc(x[0])}<small>${esc(x[1])}</small></button>`).join("")}</div></div>`
       :`<div class="row" style="justify-content:space-between"><span>Dodavatel: <b>${esc(S.osup)}</b>${!free&&S.ord.map[key]&&S.ord.map[key]!==S.osup?` <span class="hint">(naposledy ${esc(S.ord.map[key])})</span>`:""}</span><button type="button" class="linkbtn" id="ochange">změnit</button></div>`}
     ${nEx?`<div class="warnbox">U <b>${esc(S.osup)}</b> už je zapsáno – můžete upravit počty, odebrat nebo přidat další variantu.</div>`:""}
+    ${(()=>{const v=S.obalAsk!=null&&S.ovars[S.obalAsk];if(!v)return "";const k=kpcFor(key,v.note),q=parseQ(v.qty);
+      return `<div class="warnbox" style="border-color:var(--warn,#d4a017)"><b>V balení je ${fmt(k)} ks.</b>${v.note?" ("+esc(v.note)+")":""} Chcete <b>${fmt(q)} ${q===1?"balení":"bal."}</b> (= ${fmt(q*k)} ks), nebo opravdu jen <b>${fmt(q)} ks</b>?
+        <div class="oacts" style="margin-top:8px"><button type="button" class="btn primary" data-obal="bal">${fmt(q)} ${q===1?"balení":"bal."}</button><button type="button" class="btn" data-obal="ks">${fmt(q)} ks</button></div></div>`})()}
     <form id="ordForm" style="display:flex;flex-direction:column;gap:8px" autocomplete="off">
       ${grits.length?`<div><div class="hint" style="margin-bottom:4px">Rychlá volba ${chipKind(key,r?r[0]:"")}${S.ord.rows.some(x=>x[4]===key)?" (nejčastější první)":""}:</div><div class="chips gchips">${grits.map(g=>`<button type="button" class="chip" data-vgrit="${esc(g)}" aria-pressed="${used.has(vkey(g))}"${varOf(key)?` title="balení ${esc((varOf(key).find(y=>y[0]===g)||[])[1]||"?")} ks"`:""}>${esc(g)}</button>`).join("")}</div></div>`:""}
       <div class="vlist">${S.ovars.map(vrow).join("")}</div>
@@ -1046,6 +1049,9 @@ async function submitOrder(){
     const ns=live.map(v=>norm(v.note.trim()));if(new Set(ns).size!==ns.length){toast("Dvě varianty mají stejný popis – sloučte je");return}
   }
   if(!live.length&&!vs.some(v=>v.id)){toast("Přidejte aspoň jednu variantu");return}
+  /* méně kusů, než je v jednom balení → zeptat se, jestli nemělo být balení (smirky, spreje…) */
+  if(!free){const bi=vs.findIndex(v=>!v.del&&!v.id&&v.unit!=="bal"&&!v.okKs&&(()=>{const k=kpcFor(key,v.note),q=parseQ(v.qty);return k>1&&q<k})());
+    if(bi>=0){S.obalAsk=bi;render();const c=$("#card");if(c)c.scrollIntoView({block:"start",behavior:"smooth"});return}}
   if(S.osaving)return;
   const btn=$("#ordForm button[type=submit]");S.osaving=true;if(btn){btn.disabled=true;btn.textContent="Ukládám…"}
   const cancel=vs.filter(v=>v.id&&v.del).map(v=>v.id);
@@ -2704,6 +2710,7 @@ document.addEventListener("click",async e=>{
   const b=e.target.closest("button");if(!b)return;
   if(b.dataset.area){S.area=b.dataset.area;store.set("area",S.area);render();return}
   if(b.dataset.view){S.view=b.dataset.view;if(S.view!=="scan"&&S.cam)camStop();render();window.scrollTo(0,0);return}
+  if(b.dataset.obal){const v=S.ovars&&S.ovars[S.obalAsk];if(v){ovarsSync();if(b.dataset.obal==="bal")v.unit="bal";else v.okKs=true}S.obalAsk=null;submitOrder();return}
   if(b.dataset.omove){const i=b.dataset.omove.indexOf("|"),id=b.dataset.omove.slice(0,i),sup=b.dataset.omove.slice(i+1);S.oopen.add(sup);ordSet([id],{dod:sup},"Přesunuto k "+sup);return}
   if(b.dataset.mpick){const c=b.dataset.mpick;if(S.omsel.has(c))S.omsel.delete(c);else{const fx=S.module==="objednavky"&&S.ofix&&S.ofix!=="*"?S.ofix:"";S.omsel.set(c,{qty:"1",unit:"ks",sup:fx||supGuess(c)})}render();return}
   if(b.dataset.munit){const v=S.omsel.get(b.dataset.munit);if(v){v.unit=v.unit==="bal"?"ks":"bal";render()}return}
