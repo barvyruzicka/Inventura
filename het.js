@@ -167,8 +167,8 @@
       return plan.reduce(function (pr, x) {
         return pr.then(function () {
           var it = x.it, p = x.p, bal = it.u === 'bal', kpc = +p.PackageAmount || 0, warn = '';
-          var ks = bal ? (kpc ? it.q * kpc : it.q) : it.q;
-          if (bal && !kpc) warn = 'velikost balení HET neuvádí – zadáno ' + it.q + ' ks, zkontrolujte';
+          var ks = bal ? it.q * (kpc || 6) : it.q;
+          if (bal && !kpc) warn = 'velikost balení HET neuvádí – počítáno 6 ks/bal., zkontrolujte';
           if (it.note) warn = (warn ? warn + ' · ' : '') + 'poznámka: ' + it.note;
           var fd = new URLSearchParams({ code: p.Code, amount: String(ks), colorCode: '', inferiorCode: '0', __RequestVerificationToken: tk });
           return fetch('/umbraco/Surface/B2BCommerceAjax/SetBasketAmount', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
