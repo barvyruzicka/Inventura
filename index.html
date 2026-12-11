@@ -2465,7 +2465,7 @@ const LABM=(()=>{
   const cut=(t,pt,w)=>{if(mm(t,pt)<=w)return t;while(t.length&&mm(t+"…",pt)>w)t=t.slice(0,-1);return t+"…"};
   function wrap(name,maxW,maxH){
     const w=String(name||"").trim().split(/\s+/).filter(Boolean);
-    for(let pt=11;pt>=5.5;pt-=0.5){
+    for(let pt=18;pt>=5.5;pt-=0.5){   /* název co největší, podle délky se zmenší */
       const L=pt*0.3528,step=L*1.06,maxL=Math.max(1,Math.floor((maxH-L)/step)+1);
       const lines=[];let cur="",ok=true;
       for(const x of w){const t=cur?cur+" "+x:x;if(mm(t,pt)<=maxW)cur=t;else{if(!cur){ok=false;break}lines.push(cur);cur=x;if(mm(cur,pt)>maxW){ok=false;break}}}
