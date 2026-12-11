@@ -2403,6 +2403,58 @@ const LABP=(()=>{
   }
   return {G,pages,layout,svg,qr};
 })();
+/* Micro QR (M2–M4) – kodér podle ISO/IEC 18004, numerický / alfanumerický / bajtový režim */
+const MQR=(()=>{
+  const EXP=new Array(512),LOG=new Array(256);let x=1;for(let i=0;i<255;i++){EXP[i]=x;LOG[x]=i;x<<=1;if(x&256)x^=0x11D}for(let i=255;i<512;i++)EXP[i]=EXP[i-255];
+  const mul=(a,b)=>a&&b?EXP[LOG[a]+LOG[b]]:0;
+  function rs(data,n){let g=[1];for(let i=0;i<n;i++){const ng=new Array(g.length+1).fill(0);for(let j=0;j<g.length;j++){ng[j]^=g[j];ng[j+1]^=mul(g[j],EXP[i])}g=ng}
+    const r=new Array(n).fill(0);for(const d of data){const f=d^r[0];r.shift();r.push(0);if(f)for(let j=0;j<n;j++)r[j]^=mul(g[j+1],f)}return r}
+  const AN="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+  /* [verze, úroveň, číslo symbolu, kapacita bitů, datových slov, EC slov] */
+  const V=[[2,"M",2,32,4,6],[2,"L",1,40,5,5],[3,"M",4,68,9,8],[3,"L",3,84,11,6],[4,"Q",7,80,10,14],[4,"M",6,112,14,10],[4,"L",5,128,16,8]];
+  function bitsFor(text,v){
+    const mi=v-1,mode=/^\d+$/.test(text)?0:[...text].every(c=>AN.includes(c))?1:2;
+    if(mode===2&&v<3)return null;
+    const cc=[[4,5,6],[3,4,5],[0,4,5]][mode][v-2],b=[];
+    const put=(val,n)=>{for(let i=n-1;i>=0;i--)b.push((val>>i)&1)};
+    put(mode,mi);
+    if(mode===0){if(text.length>=1<<cc)return null;put(text.length,cc);for(let i=0;i<text.length;i+=3){const g=text.substr(i,3);put(+g,g.length*3+1)}}
+    else if(mode===1){if(text.length>=1<<cc)return null;put(text.length,cc);for(let i=0;i<text.length;i+=2){if(i+1<text.length)put(AN.indexOf(text[i])*45+AN.indexOf(text[i+1]),11);else put(AN.indexOf(text[i]),6)}}
+    else{const by=[...new TextEncoder().encode(text)];if(by.length>=1<<cc)return null;put(by.length,cc);by.forEach(y=>put(y,8))}
+    return b;
+  }
+  function encode(text){
+    for(const [v,lvl,sym,cap,ndc,nec] of V){
+      const b=bitsFor(text,v);if(!b||b.length>cap)continue;
+      const term=v*2+1;for(let i=0;i<term&&b.length<cap;i++)b.push(0);
+      while(b.length%8&&b.length<cap)b.push(0);
+      let pad=0xEC;while(b.length<cap){if(cap-b.length>=8){for(let i=7;i>=0;i--)b.push((pad>>i)&1);pad^=0xEC^0x11}else b.push(0)}
+      const cw=[];for(let i=0;i<cap;i+=8){let y=0;for(let k=0;k<8;k++)y=(y<<1)|(b[i+k]||0);cw.push(y)}
+      const ec=rs(cw,nec),stream=b.slice();ec.forEach(y=>{for(let i=7;i>=0;i--)stream.push((y>>i)&1)});
+      return build(v,sym,stream);
+    }
+    return null;
+  }
+  function build(v,sym,stream){
+    const n=v*2+9,m=[...Array(n)].map(()=>new Array(n).fill(0)),fn=[...Array(n)].map(()=>new Array(n).fill(false));
+    for(let r=0;r<=7;r++)for(let c=0;c<=7;c++){fn[r][c]=true;if(r<7&&c<7)m[r][c]=(r===0||r===6||c===0||c===6||(r>=2&&r<=4&&c>=2&&c<=4))?1:0}
+    for(let i=8;i<n;i++){fn[0][i]=fn[i][0]=true;m[0][i]=m[i][0]=(i+1)&1}
+    for(let i=1;i<=8;i++){fn[8][i]=fn[i][8]=true}
+    let idx=0;
+    for(let right=n-1,up=true;right>0;right-=2,up=!up)for(let k=0;k<n;k++){const r=up?n-1-k:k;for(let z=0;z<2;z++){const c=right-z;if(!fn[r][c]&&idx<stream.length)m[r][c]=stream[idx++]}}
+    const masks=[(i,j)=>i%2===0,(i,j)=>(Math.floor(i/2)+Math.floor(j/3))%2===0,(i,j)=>((i*j)%2+(i*j)%3)%2===0,(i,j)=>((i+j)%2+(i*j)%3)%2===0];
+    let best=null,bs=-1;
+    masks.forEach((f,mk)=>{
+      const t=m.map((row,i)=>row.map((val,j)=>fn[i][j]?val:val^(f(i,j)?1:0)));
+      let fi=((sym<<2)|mk)<<10,rem=fi;for(let i=14;i>=10;i--)if(rem&(1<<i))rem^=0x537<<(i-10);fi=(fi|rem)^0x4445;
+      for(let i=0;i<8;i++){t[i+1][8]=(fi>>i)&1;t[8][i+1]=(fi>>(14-i))&1}
+      let s1=0,s2=0;for(let i=1;i<n;i++){s1+=t[i][n-1];s2+=t[n-1][i]}
+      const sc=s1<=s2?s1*16+s2:s2*16+s1;if(sc>bs){bs=sc;best=t}
+    });
+    return best.map(r=>r.map(Boolean));
+  }
+  return {encode};
+})();
 /* ===== Mini štítky s QR (od 11. 12. 2026) pro malé barvičky (Artemiss): 30 × 16 mm, 6 × 17 = 102 na obyčejné A4,
    vlevo QR kód s číslem zboží, vpravo krátký název (až 3 řádky) a cena s DPH. Stříhá se podle šedých čar. */
 const LABM=(()=>{
@@ -2426,16 +2478,16 @@ const LABM=(()=>{
     return {lines,pt};
   }
   function pages(items){const q=[];items.forEach(it=>{for(let i=0;i<it.q;i++)q.push(it)});const out=[];const n=G.cols*G.rows;for(let i=0;i<q.length;i+=n)out.push(q.slice(i,i+n));return out}
-  function layout(slots,cena){
+  function layout(slots,cena,micro){
     const ops=[],rows=Math.ceil(slots.length/G.cols),W=G.cols*G.w;
     if(!rows)return ops;
     for(let c=0;c<=G.cols;c++)ops.push({t:"l",x1:G.x0+c*G.w,y1:G.y0,x2:G.x0+c*G.w,y2:G.y0+rows*G.h});
     for(let r=0;r<=rows;r++)ops.push({t:"l",x1:G.x0,y1:G.y0+r*G.h,x2:G.x0+W,y2:G.y0+r*G.h});
     slots.forEach((it,k)=>{
       if(!it)return;
-      const x=G.x0+(k%G.cols)*G.w,y=G.y0+Math.floor(k/G.cols)*G.h,qs=G.qr,qx=x+1.4,qy=y+(G.h-qs)/2,m=LABP.qr(it.cis);
+      const x=G.x0+(k%G.cols)*G.w,y=G.y0+Math.floor(k/G.cols)*G.h,mm2=micro?MQR.encode(it.cis):null,m=mm2||LABP.qr(it.cis),qs=mm2?mm2.length*0.5:G.qr,qx=x+1.4,qy=y+(G.h-qs)/2;
       if(m){const n=m.length,s=qs/n;for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(m[r][c])ops.push({t:"r",x:qx+c*s,y:qy+r*s,w:s+0.02,h:s+0.02})}
-      const tx=qx+qs+0.9,tw=x+G.w-1-tx;
+      const tx=qx+qs+1.2,tw=x+G.w-1-tx;
       let ct="",cp=0;
       if(cena&&it.cena>0){ct=Number.isInteger(+it.cena)?fmtKc(it.cena):fmtKc2(it.cena);cp=14;while(cp>6&&mm(ct,cp)>tw)cp-=0.5;ct=cut(ct,cp,tw)}
       const top=y+1.3,bot=ct?y+G.h-1.4-cp*0.3528-0.8:y+G.h-1.3;
@@ -2445,9 +2497,9 @@ const LABM=(()=>{
     });
     return ops;
   }
-  function svg(slots,{preview,cena}){
+  function svg(slots,{preview,cena,micro}){
     let s=preview?'<svg viewBox="0 0 210 297" xmlns="http://www.w3.org/2000/svg"><rect width="210" height="297" fill="#fff"/>':'<svg viewBox="0 0 210 297" width="210mm" height="297mm" xmlns="http://www.w3.org/2000/svg">';
-    const ops=layout(slots,cena);
+    const ops=layout(slots,cena,micro);
     ops.forEach(o=>{if(o.t==="l")s+=`<line x1="${o.x1}" y1="${o.y1}" x2="${o.x2}" y2="${o.y2}" stroke="#b0b0b0" stroke-width=".15"/>`});
     ops.forEach(o=>{
       if(o.t==="r")s+=`<rect x="${o.x.toFixed(3)}" y="${o.y.toFixed(3)}" width="${o.w.toFixed(3)}" height="${o.h.toFixed(3)}" fill="#000"/>`;
@@ -2460,7 +2512,7 @@ const LABM=(()=>{
 const labIsM=()=>S.lab.type==="mini";
 /* krátký název na mini štítek: bez velikosti balení a bez slova Artemiss na začátku */
 function labMiniAuto(cis,n){const r=itemRow(cis);let t=String(r?r[0]:(n||cis));t=t.replace(/(^|\s)\d+(?:[.,]\d+)?\s*(ml|l|g|kg)(?=$|[\s,.;)])/gi," ").replace(/^\s*artemis+\b[\s,.\-–]*/i,"").replace(/\s{2,}/g," ").trim();return t||(r?r[0]:(n||cis))}
-function labLayout(slots){return labIsP()?LABP.layout(slots,labDatum()):labIsM()?LABM.layout(slots,S.lab.miniCena):LAB.layout(slots,S.lab.showNum)}
+function labLayout(slots){return labIsP()?LABP.layout(slots,labDatum()):labIsM()?LABM.layout(slots,S.lab.miniCena,S.lab.microQr):LAB.layout(slots,S.lab.showNum)}
 const labThin=()=>S.lab.type!=="regal";
 /* velikost balení z textu („0,7 kg“, „400 ml“, „2,5l“, „25 m“) → {v v základní jednotce, u: kg/l/m, txt} */
 function balParse(s){
@@ -2530,7 +2582,7 @@ function labPAdd(cis,q=1){cis=String(cis||"").trim();if(!cis)return false;labOp(
 const labDatum=()=>"";   /* datum tisku na štítku vypnuto 8. 12. 2026 (nechtějí ho) – vrátit: `tisk d. m. rrrr` */
 function labRefreshP(){const a=document.activeElement;if(a&&/INPUT|TEXTAREA/.test(a.tagName)&&a.closest("#main"))labRefresh();else render()}
 /* stav modulu: skladové štítky – seznam ke tisku a upravené názvy si pamatuje tento počítač; štítky do prodejny jsou v tabulce (pq, pm) */
-S.lab={_it:{regal:store.get("lab.items",[]),mini:store.get("lab.mitems",[])},_nm:{regal:store.get("lab.names",{}),mini:store.get("lab.mnames",{})},miniCena:store.get("lab.miniCena",true),showNum:store.get("lab.num",true),usedQ:[],page:0,q:"",res:null,paste:false,type:store.get("lab.type","prodejna"),pq:[],pm:{},bezBal:store.get("lab.bezBal",true)};
+S.lab={_it:{regal:store.get("lab.items",[]),mini:store.get("lab.mitems",[])},_nm:{regal:store.get("lab.names",{}),mini:store.get("lab.mnames",{})},miniCena:store.get("lab.miniCena",true),microQr:store.get("lab.microQr",false),showNum:store.get("lab.num",true),usedQ:[],page:0,q:"",res:null,paste:false,type:store.get("lab.type","prodejna"),pq:[],pm:{},bezBal:store.get("lab.bezBal",true)};
 /* skladový regál a mini štítky mají každý svůj seznam (podle zvoleného typu) */
 ["items","names"].forEach(k=>Object.defineProperty(S.lab,k,{get(){return S.lab[k==="items"?"_it":"_nm"][S.lab.type==="mini"?"mini":"regal"]},set(v){S.lab[k==="items"?"_it":"_nm"][S.lab.type==="mini"?"mini":"regal"]=v}}));
 const labSave=()=>{store.set("lab.items",S.lab._it.regal);store.set("lab.names",S.lab._nm.regal);store.set("lab.mitems",S.lab._it.mini);store.set("lab.mnames",S.lab._nm.mini)};
@@ -2567,7 +2619,7 @@ function labResHtml(){const r=S.lab.res;if(!r)return "";if(!r.length)return `<p 
 function labSheetHtml(){
   const pg=labPages();if(S.lab.page>pg.length-1)S.lab.page=Math.max(0,pg.length-1);
   if(labIsP())return LABP.svg(pg[S.lab.page]||[],{preview:true,datum:labDatum()});
-  if(labIsM())return LABM.svg(pg[S.lab.page]||[],{preview:true,cena:S.lab.miniCena});
+  if(labIsM())return LABM.svg(pg[S.lab.page]||[],{preview:true,cena:S.lab.miniCena,micro:S.lab.microQr});
   return LAB.svg(pg[S.lab.page]||new Array(48).fill(null),{preview:true,showNum:S.lab.showNum,usedQ:S.lab.usedQ,first:S.lab.page===0});
 }
 function labSummary(){const p=labPrintable(),n=p.reduce((a,b)=>a+b.q,0),pg=labPages().length;
@@ -2640,7 +2692,7 @@ function viewLab(){
     <section class="panel"><div class="row" style="justify-content:space-between"><h2>Ke tisku</h2>${L.items.length?`<button type="button" class="linkbtn" data-lab="clear">${S.labConfClear?"Opravdu vymazat? Klikněte znovu":"Vymazat seznam"}</button>`:""}</div>
       ${L.items.length?`<p class="hint" style="margin:0">Název na štítku můžete zkrátit, aplikace si ho u tohoto čísla zboží zapamatuje.</p><div class="lablist">${rows}</div>`:`<p class="hint" style="margin:0">Zatím nic. Najděte zboží nahoře nebo vložte seznam z Cézaru.</p>`}
       ${bad.length?`<div class="warnbox">Bez čárového kódu (číslo obsahuje diakritiku): ${bad.map(b=>esc(b.cis)).join(", ")}</div>`:""}
-      ${labIsM()?`<label class="toggle"><input type="checkbox" id="labMiniCena" ${L.miniCena?"checked":""}> Tisknout cenu s DPH (z Cézaru)</label>`:`<label class="toggle"><input type="checkbox" id="labNum" ${L.showNum?"checked":""}> Tisknout i číslo zboží (malým písmem)</label>`}
+      ${labIsM()?`<label class="toggle"><input type="checkbox" id="labMiniCena" ${L.miniCena?"checked":""}> Tisknout cenu s DPH (z Cézaru)</label><label class="toggle"><input type="checkbox" id="labMicroQr" ${L.microQr?"checked":""}> Micro QR – menší kód (zkouška: čtečka na pokladně ho musí umět, kamera v telefonu ho většinou nepřečte)</label>`:`<label class="toggle"><input type="checkbox" id="labNum" ${L.showNum?"checked":""}> Tisknout i číslo zboží (malým písmem)</label>`}
     </section>
     ${labIsM()?"":`<section class="panel"><h2>Načatý arch</h2>
       <div class="labq">${["Levé horní","Pravé horní","Levé dolní","Pravé dolní"].map((t,q)=>`<button type="button" data-labq="${q}" aria-pressed="${L.usedQ.includes(q)}">${t}</button>`).join("")}</div>
@@ -2692,7 +2744,7 @@ function labSearch(submit){
 /* PDF archu štítků (mobil): text vykreslený do obrázku 300 dpi (kvůli češtině a písmu Barlow),
    čárové kódy a čáry pro střih vektorově – přesné rozměry, A4 ve skutečné velikosti */
 const JSPDF_URL="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
-const labKey=()=>JSON.stringify([S.lab.type,labPrintable(),S.lab.usedQ,S.lab.showNum,labDatum(),S.lab.miniCena]);
+const labKey=()=>JSON.stringify([S.lab.type,labPrintable(),S.lab.usedQ,S.lab.showNum,labDatum(),S.lab.miniCena,S.lab.microQr]);
 function labPdfBuild(){
   const pg=labPages(),DPI=300,k=DPI/25.4,W=Math.round(210*k),H=Math.round(297*k);
   const cv=document.createElement("canvas");cv.width=W;cv.height=H;const x=cv.getContext("2d");
@@ -2757,7 +2809,7 @@ function labPrint(){
   if(MOBIL||(navigator.maxTouchPoints>0&&/Linux|X11|CrOS/i.test(navigator.userAgent)&&!/Windows/i.test(navigator.userAgent))){labImgPrint();return}
   let box=$("#labPrint");if(!box){box=document.createElement("div");box.id="labPrint";document.body.appendChild(box)}
   const dat=labDatum();
-  box.innerHTML=labIsP()?pg.map(s=>`<div class="lpage">${LABP.svg(s,{preview:false,datum:dat})}</div>`).join(""):labIsM()?pg.map(s=>`<div class="lpage">${LABM.svg(s,{preview:false,cena:S.lab.miniCena})}</div>`).join(""):pg.map((s,i)=>`<div class="lpage">${LAB.svg(s,{preview:false,showNum:S.lab.showNum,usedQ:S.lab.usedQ,first:i===0})}</div>`).join("");
+  box.innerHTML=labIsP()?pg.map(s=>`<div class="lpage">${LABP.svg(s,{preview:false,datum:dat})}</div>`).join(""):labIsM()?pg.map(s=>`<div class="lpage">${LABM.svg(s,{preview:false,cena:S.lab.miniCena,micro:S.lab.microQr})}</div>`).join(""):pg.map((s,i)=>`<div class="lpage">${LAB.svg(s,{preview:false,showNum:S.lab.showNum,usedQ:S.lab.usedQ,first:i===0})}</div>`).join("");
   document.body.classList.add("labprinting");
   setTimeout(()=>window.print(),60);
 }
@@ -2792,7 +2844,7 @@ let labT;document.addEventListener("input",e=>{
     e.target.classList.toggle("edited",S.lab.names[it.cis]!=null);const rb=e.target.parentNode.querySelector("[data-lab=reset]");if(rb)rb.hidden=S.lab.names[it.cis]==null;
     labSave();clearTimeout(labT);labT=setTimeout(labRefresh,150)}
 });
-document.addEventListener("change",e=>{if(e.target.id==="labMiniCena"){S.lab.miniCena=e.target.checked;store.set("lab.miniCena",S.lab.miniCena);labRefresh();return}if(e.target.id==="labBezBal"){S.lab.bezBal=e.target.checked;store.set("lab.bezBal",S.lab.bezBal);render();return}if(e.target.id==="labNum"){S.lab.showNum=e.target.checked;store.set("lab.num",S.lab.showNum);labRefresh()}});
+document.addEventListener("change",e=>{if(e.target.id==="labMicroQr"){S.lab.microQr=e.target.checked;store.set("lab.microQr",S.lab.microQr);labRefresh();return}if(e.target.id==="labMiniCena"){S.lab.miniCena=e.target.checked;store.set("lab.miniCena",S.lab.miniCena);labRefresh();return}if(e.target.id==="labBezBal"){S.lab.bezBal=e.target.checked;store.set("lab.bezBal",S.lab.bezBal);render();return}if(e.target.id==="labNum"){S.lab.showNum=e.target.checked;store.set("lab.num",S.lab.showNum);labRefresh()}});
 if(document.fonts&&document.fonts.load)Promise.all([document.fonts.load('700 20px "Barlow Condensed"'),document.fonts.load('500 20px "Barlow"')]).then(()=>{if(S.module==="stitky")labRefresh()}).catch(()=>{});
 
 /* ---------- events ---------- */
