@@ -2406,7 +2406,7 @@ const LABP=(()=>{
 /* ===== Mini štítky s QR (od 11. 12. 2026) pro malé barvičky (Artemiss): 30 × 16 mm, 6 × 17 = 102 na obyčejné A4,
    vlevo QR kód s číslem zboží, vpravo krátký název (až 3 řádky) a cena s DPH. Stříhá se podle šedých čar. */
 const LABM=(()=>{
-  const G={cols:6,rows:17,w:30,h:16,x0:15,y0:12.5,qr:12.6};
+  const G={cols:6,rows:17,w:30,h:16,x0:15,y0:12.5,qr:9.6};   /* QR 9,6 mm (verze 1 = 21 modulů po 0,46 mm) – 11. 12. 2026 zmenšeno z 12,6 mm */
   const NF='"Barlow Condensed","Arial Narrow",sans-serif';
   const cv=document.createElement("canvas").getContext("2d");
   const mm=(t,pt)=>{cv.font='700 100px '+NF;return cv.measureText(t).width/100*pt*0.35278};
@@ -2433,7 +2433,7 @@ const LABM=(()=>{
     for(let r=0;r<=rows;r++)ops.push({t:"l",x1:G.x0,y1:G.y0+r*G.h,x2:G.x0+W,y2:G.y0+r*G.h});
     slots.forEach((it,k)=>{
       if(!it)return;
-      const x=G.x0+(k%G.cols)*G.w,y=G.y0+Math.floor(k/G.cols)*G.h,qs=G.qr,qx=x+1.2,qy=y+(G.h-qs)/2,m=LABP.qr(it.cis);
+      const x=G.x0+(k%G.cols)*G.w,y=G.y0+Math.floor(k/G.cols)*G.h,qs=G.qr,qx=x+1.4,qy=y+(G.h-qs)/2,m=LABP.qr(it.cis);
       if(m){const n=m.length,s=qs/n;for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(m[r][c])ops.push({t:"r",x:qx+c*s,y:qy+r*s,w:s+0.02,h:s+0.02})}
       const tx=qx+qs+0.9,tw=x+G.w-1-tx;
       let ct="",cp=0;
