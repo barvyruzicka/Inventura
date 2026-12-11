@@ -5,6 +5,8 @@
    Do jiné rozpracované objednávky (např. „TEST“) nikdy nic nevkládá. */
 (function () {
   'use strict';
+  /* stejná záložka slouží i pro Motip B2B (app4sales) */
+  if (location.hostname === 'shop.app4sales.net') { var ms = document.createElement('script'); ms.src = 'https://barvyruzicka.github.io/Inventura/motip.js?v=' + Date.now(); document.body.appendChild(ms); return; }
   if (location.hostname !== 'b2b.het.cz') { alert('Záložku „Tukan → HET“ použijte na stránce b2b.het.cz (otevře ji tlačítko v Tukanu).'); return; }
   var ID = 'tukan-het-panel';
   var old = document.getElementById(ID); if (old) old.remove();

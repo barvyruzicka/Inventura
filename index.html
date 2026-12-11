@@ -1091,6 +1091,7 @@ function viewOrdList(){
     h+=`
       <div class="oacts">
         ${S.ofilt==="zap"&&n==="Viton"?`<button class="btn primary" type="button" data-supact="vit" data-sup="${esc(n)}"${S.vit&&S.vit.busy?" disabled":""}>Připravit objednávku ve Vitonu</button>`:""}
+        ${S.ofilt==="zap"&&n==="Motip"?`<button class="btn primary" type="button" data-supact="motip" data-sup="${esc(n)}">Připravit objednávku v Motip B2B</button>`:""}
         ${S.ofilt==="zap"&&n==="HET"?`<button class="btn primary" type="button" data-supact="het" data-sup="${esc(n)}">Připravit objednávku v HET B2B</button>`:""}
         ${S.ofilt==="zap"&&n==="Sokrates"?`<button class="btn primary" type="button" data-supact="sok" data-sup="${esc(n)}"${S.sok&&S.sok.busy?" disabled":""}>Připravit košík u Sokratesu</button>`:""}
         ${S.ofilt==="zap"&&how==="Cézar"?(()=>{const nov=g.filter(r=>r[4]&&!r[13]).length,cz=[...new Set(g.filter(r=>r[13]).map(r=>r[13]))];
@@ -1104,6 +1105,7 @@ function viewOrdList(){
       ${n==="Viton"&&S.vit?vitPanel():""}
       ${n==="Sokrates"&&S.sok?sokPanel():""}
       ${n==="HET"&&S.het?hetPanel():""}
+      ${n==="Motip"&&S.motip?motipPanel():""}
       <div class="list">${g.map(r=>ordRow(r)).join("")}</div></section>`;
   }
   if(!any)h+=`<section class="panel"><p class="hint" style="margin:0">${S.ofilt==="zap"?"Nic nečeká na objednání. Nové položky zapíšete v záložce Zapsat.":"Žádné položky."}</p></section>`;
@@ -1186,6 +1188,25 @@ function hetRun(){
   window.open(url,"het");
   S.het={n:rows.length,name};S.oopen.add("HET");render();
 }
+/* ---- Motip B2B (shop.app4sales.net): seznam jde přes schránku, vloží ho záložka (het.js → motip.js), hledá se podle EAN ---- */
+const MOTIP_URL="https://shop.app4sales.net/Motip.C0500/#index?edition=1";
+async function motipRun(){
+  const rows=S.ord.rows.filter(r=>r[3]==="Motip"&&r[10]==="Zapsáno");
+  if(!rows.length){toast("U Motip teď nic nečeká na objednání.");return}
+  const items=rows.map(r=>{const k=r[8]==="bal"?kpcFor(r[4],r[9]):1;return {id:r[0],cis:r[4]||"",ean:r[6]||"",nm:r[5],ks:Math.round(r[7]*(k||1)*1000)/1000,note:r[9]||"",warn:r[8]==="bal"&&!k?`${fmt(r[7])} bal. – počet kusů v balení neznám, zkontrolujte`:""}});
+  const txt=JSON.stringify({tukan:"motip",t:Date.now(),items});
+  let ok=false;try{await navigator.clipboard.writeText(txt);ok=true}catch(e){}
+  window.open(MOTIP_URL,"motip");
+  S.motip={n:rows.length,ok,txt};S.oopen.add("Motip");render();
+}
+function motipPanel(){
+  const v=S.motip;
+  return `<div class="warnbox"><b>Otevřel jsem Motip B2B v novém okně</b> (${v.n} pol.)${v.ok?" a seznam zkopíroval do schránky":""}. Tam klepněte na záložku <b>Tukan → HET</b> (stejná jako u HET) – zboží se samo vloží do košíku. Odeslání je vždy na vás. Potom tady dejte <b>Vše objednáno</b>.</div>
+    ${v.ok?"":`<p class="hint">Schránka nejde použít – zkopírujte tento text (podržet → Kopírovat) a vložte ho do okénka v Motip:</p><textarea readonly style="width:100%;height:70px" onclick="this.select()">${esc(v.txt)}</textarea>`}
+    <p class="hint" style="margin:6px 0">Záložku ještě nemáte? Zobrazte lištu záložek (Ctrl+Shift+B) a <b>přetáhněte na ni</b>:
+      <a href="${HET_BM}" class="btn" style="margin-left:4px" onclick="event.preventDefault();toast('Odkaz nepoužívejte klepnutím – přetáhněte ho myší na lištu záložek.')">Tukan → HET</a></p>
+    <div class="oacts"><button class="btn" type="button" data-supact="motip" data-sup="Motip">Otevřít Motip znovu</button><button class="btn" type="button" data-motipclose="1">Zavřít</button></div>`;
+}
 function hetPanel(){
   const v=S.het;
   return `<div class="warnbox"><b>Otevřel jsem HET B2B v novém okně</b> (${v.n} pol., objednávka ${esc(v.name)}). Když nejste přihlášený, přihlaste se.
@@ -1256,6 +1277,7 @@ function sokFill(){
 async function supAction(act,sup,b){
   if(act==="vit"){vitRun();return}
   if(act==="het"){hetRun();return}
+  if(act==="motip"){motipRun();return}
   if(act==="sok"){sokRun();return}
   const g=S.ord.rows.filter(r=>r[3]===sup&&ordVis(r)&&r[10]===(act==="alldel"&&S.ofilt==="obj"?"Objednáno":"Zapsáno"));
   if(act==="alldel"){
@@ -2743,6 +2765,7 @@ document.addEventListener("click",async e=>{
   if(b.dataset.vitskip){const id=b.dataset.vitskip;S.vit.skip[id]=!S.vit.skip[id];if(S.vit.skip[id])delete S.vit.pick[id];render();return}
   if(b.dataset.vitclose){S.vit=null;render();return}
   if(b.dataset.hetclose){S.het=null;render();return}
+  if(b.dataset.motipclose){S.motip=null;render();return}
   if(b.dataset.sokpick){const [id,pid]=b.dataset.sokpick.split("|");S.sok.pick[id]={p:+pid,g:{}};delete S.sok.skip[id];render();return}
   if(b.dataset.sokg){const [id,g,val]=b.dataset.sokg.split("|");const pk=S.sok.pick[id]||(S.sok.pick[id]={p:(S.sok.need.find(x=>x.id===id)||{}).pid,g:{}});pk.g[g]=+val;delete S.sok.skip[id];render();return}
   if(b.dataset.sokskip){const id=b.dataset.sokskip;S.sok.skip[id]=!S.sok.skip[id];render();return}
