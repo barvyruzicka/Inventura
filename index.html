@@ -2532,8 +2532,11 @@ const labIsM=()=>S.lab.type==="mini";
 /* krátký název na mini štítek: bez velikosti balení a bez slova Artemiss na začátku */
 function labMiniAuto(cis,n){const r=itemRow(cis);let t=String(r?r[0]:(n||cis));t=t.replace(/(^|\s)\d+(?:[.,]\d+)?\s*(ml|l|g|kg)(?=$|[\s,.;)])/gi," ").replace(/^\s*artemis+\b[\s,.\-–]*/i,"").replace(/\s{2,}/g," ").trim();return t||(r?r[0]:(n||cis))}
 /* měrná cena na mini štítku: u malých balení (kg, l) za 100 g / 100 ml – zákon o cenách to u malých balení připouští, za gram ne */
-function labMiniJcs(cis){const p=labPInfo(cis);
-  if(p.cena>0&&p.bal&&p.bal.v>0&&(p.bal.u==="kg"||p.bal.u==="l"))return `100 ${p.bal.u==="kg"?"g":"ml"} = ${fmtKc2(p.cena/p.bal.v/10)}`;
+/* velikost balení na mini štítku: z názvu zboží v Cézaru (má přednost), jinak z karty (měrná jednotka a koeficient) – 11. 12. 2026 */
+function labMiniBal(cis){const r=itemRow(cis),nb=balParse(r?r[0]:"");if(nb)return nb;const p=labPInfo(cis);return p.bal||null}
+function labMiniJcs(cis){const p=labPInfo(cis),b=labMiniBal(cis);
+  if(p.cena>0&&b&&b.v>0&&(b.u==="kg"||b.u==="l"))return `100 ${b.u==="kg"?"g":"ml"} = ${fmtKc2(p.cena/b.v/10)}`;
+  if(p.cena>0&&b&&b.v>0&&b.u==="m")return `1 m = ${fmtKc2(p.cena/b.v)}`;
   return p.jcs||""}
 function labLayout(slots){return labIsP()?LABP.layout(slots,labDatum()):labIsM()?LABM.layout(slots,S.lab.miniCena,S.lab.microQr):LAB.layout(slots,S.lab.showNum)}
 const labThin=()=>S.lab.type!=="regal";
@@ -2612,7 +2615,7 @@ const labSave=()=>{store.set("lab.items",S.lab._it.regal);store.set("lab.names",
 const labBase=it=>labIsM()?labMiniAuto(it.cis,it.n):it.n;
 const labName=it=>S.lab.names[it.cis]!=null?S.lab.names[it.cis]:labBase(it);
 function labPrintable(){if(labIsP())return labPRows().map(x=>Object.assign(labPInfo(x[0]),{q:x[1]}));
-  if(labIsM())return S.lab.items.filter(it=>it.q>0&&String(it.cis||"").trim()).map(it=>{const r=itemRow(it.cis);return {cis:it.cis,n:labName(it),cena:r&&r[5]!==""&&+r[5]>0?+r[5]:0,jcs:labMiniJcs(it.cis),bal:(p=>p.balTxt&&!/^1 (kg|l|m)$/.test(p.balTxt)?p.balTxt:"")(labPInfo(it.cis)),q:it.q}});return S.lab.items.filter(it=>it.q>0&&String(it.cis||"").trim()).map(it=>{const p=labPInfo(it.cis);return {cis:it.cis,n:S.lab.names[it.cis]!=null?S.lab.names[it.cis]:(itemRow(it.cis)?p.auto:it.n),bal:p.balTxt&&!/^1 (kg|l|m)$/.test(p.balTxt)?p.balTxt:"",q:it.q}})}
+  if(labIsM())return S.lab.items.filter(it=>it.q>0&&String(it.cis||"").trim()).map(it=>{const r=itemRow(it.cis);return {cis:it.cis,n:labName(it),cena:r&&r[5]!==""&&+r[5]>0?+r[5]:0,jcs:labMiniJcs(it.cis),bal:(b=>b&&!(b.v===1&&/^(kg|l|m)$/.test(b.u)&&!/g|ml/i.test(b.txt))?b.txt.replace(".",",").replace(/(\d)\s*(kg|g|l|ml|m)$/i,"$1 $2"):"")(labMiniBal(it.cis)),q:it.q}});return S.lab.items.filter(it=>it.q>0&&String(it.cis||"").trim()).map(it=>{const p=labPInfo(it.cis);return {cis:it.cis,n:S.lab.names[it.cis]!=null?S.lab.names[it.cis]:(itemRow(it.cis)?p.auto:it.n),bal:p.balTxt&&!/^1 (kg|l|m)$/.test(p.balTxt)?p.balTxt:"",q:it.q}})}
 function labPages(){return labIsP()?LABP.pages(labPrintable()):labIsM()?LABM.pages(labPrintable()):LAB.pages(labPrintable(),S.lab.usedQ)}
 function labAdd(cis,n,q=1){
   if(labIsP())return labPAdd(cis,q);
