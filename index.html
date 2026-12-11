@@ -2489,8 +2489,9 @@ const LABM=(()=>{
       if(m){const n=m.length,s=qs/n;for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(m[r][c])ops.push({t:"r",x:qx+c*s,y:qy+r*s,w:s+0.02,h:s+0.02})}
       const tx=qx+qs+1.2,tw=x+G.w-1-tx;
       let ct="",cp=0,jt="",jp=0;
-      if(cena&&it.cena>0){ct=Number.isInteger(+it.cena)?fmtKc(it.cena):fmtKc2(it.cena);cp=14;while(cp>6&&mm(ct,cp)>tw)cp-=0.5;ct=cut(ct,cp,tw);
-        if(it.jcs){jt=it.jcs;jp=6;while(jp>4&&mm(jt,jp)>tw)jp-=0.25;jt=cut(jt,jp,tw)}}
+      if(cena&&it.cena>0){ct=Number.isInteger(+it.cena)?fmtKc(it.cena):fmtKc2(it.cena);cp=14;while(cp>6&&mm(ct,cp)>tw)cp-=0.5;ct=cut(ct,cp,tw)}
+      jt=[it.bal||"",ct?it.jcs||"":""].filter(Boolean).join(" · ");
+      if(jt){jp=6.5;while(jp>4&&mm(jt,jp)>tw)jp-=0.25;jt=cut(jt,jp,tw)}
       const jy=y+G.h-1.0,py=jt?jy-jp*0.3528-0.5:y+G.h-1.4;
       const top=y+1.3,bot=ct?py-cp*0.3528-0.8:y+G.h-1.3;
       const nm=wrap(it.n,tw,bot-top),L=nm.pt*0.3528,bh=L+(nm.lines.length-1)*L*1.06,b0=top+(bot-top-bh)/2+L*0.8;
@@ -2592,7 +2593,7 @@ const labSave=()=>{store.set("lab.items",S.lab._it.regal);store.set("lab.names",
 const labBase=it=>labIsM()?labMiniAuto(it.cis,it.n):it.n;
 const labName=it=>S.lab.names[it.cis]!=null?S.lab.names[it.cis]:labBase(it);
 function labPrintable(){if(labIsP())return labPRows().map(x=>Object.assign(labPInfo(x[0]),{q:x[1]}));
-  if(labIsM())return S.lab.items.filter(it=>it.q>0&&String(it.cis||"").trim()).map(it=>{const r=itemRow(it.cis);return {cis:it.cis,n:labName(it),cena:r&&r[5]!==""&&+r[5]>0?+r[5]:0,jcs:labPInfo(it.cis).jcs||"",q:it.q}});return S.lab.items.filter(it=>it.q>0&&String(it.cis||"").trim()).map(it=>{const p=labPInfo(it.cis);return {cis:it.cis,n:S.lab.names[it.cis]!=null?S.lab.names[it.cis]:(itemRow(it.cis)?p.auto:it.n),bal:p.balTxt&&!/^1 (kg|l|m)$/.test(p.balTxt)?p.balTxt:"",q:it.q}})}
+  if(labIsM())return S.lab.items.filter(it=>it.q>0&&String(it.cis||"").trim()).map(it=>{const r=itemRow(it.cis);return {cis:it.cis,n:labName(it),cena:r&&r[5]!==""&&+r[5]>0?+r[5]:0,jcs:labPInfo(it.cis).jcs||"",bal:(p=>p.balTxt&&!/^1 (kg|l|m)$/.test(p.balTxt)?p.balTxt:"")(labPInfo(it.cis)),q:it.q}});return S.lab.items.filter(it=>it.q>0&&String(it.cis||"").trim()).map(it=>{const p=labPInfo(it.cis);return {cis:it.cis,n:S.lab.names[it.cis]!=null?S.lab.names[it.cis]:(itemRow(it.cis)?p.auto:it.n),bal:p.balTxt&&!/^1 (kg|l|m)$/.test(p.balTxt)?p.balTxt:"",q:it.q}})}
 function labPages(){return labIsP()?LABP.pages(labPrintable()):labIsM()?LABM.pages(labPrintable()):LAB.pages(labPrintable(),S.lab.usedQ)}
 function labAdd(cis,n,q=1){
   if(labIsP())return labPAdd(cis,q);
