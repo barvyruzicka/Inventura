@@ -2531,8 +2531,8 @@ const labIsM=()=>S.lab.type==="mini";
 /* krátký název na mini štítek: bez velikosti balení a bez slova Artemiss na začátku */
 function labMiniAuto(cis,n){const r=itemRow(cis);let t=String(r?r[0]:(n||cis));t=t.replace(/(^|\s)\d+(?:[.,]\d+)?\s*(ml|l|g|kg)(?=$|[\s,.;)])/gi," ").replace(/^\s*artemis+\b[\s,.\-–]*/i,"").replace(/\s{2,}/g," ").trim();return t||(r?r[0]:(n||cis))}
 /* měrná cena na mini štítku: u malých balení (kg, l) za 100 g / 100 ml – zákon o cenách to u malých balení připouští, za gram ne */
-/* velikost balení na mini štítku: z názvu zboží v Cézaru (má přednost), jinak z karty (měrná jednotka a koeficient) – 11. 12. 2026 */
-function labMiniBal(cis){const r=itemRow(cis),nb=balParse(r?r[0]:"");if(nb)return nb;const p=labPInfo(cis);return p.bal||null}
+/* velikost balení na mini štítku: z karty v Cézaru (měrná jednotka a koeficient), jinak z názvu – 11. 12. 2026 */
+function labMiniBal(cis){return labPInfo(cis).bal||null}
 function labMiniJcs(cis){const p=labPInfo(cis),b=labMiniBal(cis);
   if(p.cena>0&&b&&b.v>0&&(b.u==="kg"||b.u==="l"))return `100 ${b.u==="kg"?"g":"ml"} = ${fmtKc2(p.cena/b.v/10)}`;
   if(p.cena>0&&b&&b.v>0&&b.u==="m")return `1 m = ${fmtKc2(p.cena/b.v)}`;
@@ -2569,7 +2569,10 @@ function labPInfo(cis){
     /* velikost balení: ručně zadaná > z Cézaru (koeficient měrné jednotky, „1 ks = 18 kg“) > z názvu; z názvu se bere (a z názvu vynechá) jen když sedí s Cézarem */
     const mjK=r&&r[9]?String(r[9]).trim():"",kf=r&&+r[11]>0?+r[11]:0,un=norm(mjK).replace(/\./g,"");
     const nb=balParse(r?r[0]:"")||balParse(n),man=balParse(mp[1]);
-    let cz=null;if(kf&&mjK){let v=kf,u=un;if(u==="g"){v/=1000;u="kg"}else if(u==="ml"){v/=1000;u="l"}cz={v,u,txt:String(Math.round(kf*1000)/1000).replace(".",",")+" "+mjK}}
+    let cz=null;if(kf&&mjK){let v=kf,u=un;if(u==="g"){v/=1000;u="kg"}else if(u==="ml"){v/=1000;u="l"}
+      /* jak na obalu: 0,04 kg → 40 g, 0,4 l → 400 ml */
+      const small=(u==="kg"||u==="l")&&v<1,num=small?Math.round(v*1e4)/10:Math.round(kf*1000)/1000;
+      cz={v,u,txt:String(num).replace(".",",")+" "+(small?(u==="kg"?"g":"ml"):mjK)}}
     if(man)bal=man;
     else if(cz){bal=nb&&nb.u===cz.u&&Math.abs(nb.v-cz.v)<0.0005?Object.assign({},nb,{fromName:true}):cz}
     else if(nb)bal=Object.assign({},nb,{fromName:true});
