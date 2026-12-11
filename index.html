@@ -827,8 +827,7 @@ function sklCard(cis){
     ${S.ord.loaded?(open.length?`<div class="warnbox">${open.map(o=>`${o[10]==="Zapsáno"?"Zapsáno k objednání":"Objednáno"} u <b>${esc(o[3])}</b>: ${fmt(o[7])} ${esc(o[8])}${o[9]?" ("+esc(o[9])+")":""} · ${esc(o[2])} ${dmy(o[1])}`).join("<br>")}</div>`:`<p class="hint" style="margin:0">V objednávkách teď není.</p>`):""}
     <button class="btn" type="button" data-sklobj="${esc(cis)}">Zapsat do objednávky…</button>
     ${(()=>{const d=dlDraft(),live=d.odb&&(d.items.length||d.oprava);return `<button class="btn" type="button" data-skldl="${esc(cis)}">${live?`Na dodací list pro ${esc(d.odbN||d.odb)}`:"Na dodací list…"}</button>`})()}
-    ${(()=>{const pr=(S.lab.pq||[]).find(x=>x[0]===cis);return `<button class="btn" type="button" data-skllabp="${esc(cis)}">${pr?`Štítek do prodejny už je v tisku (${fmt(pr[1])}) – přidat další`:"Štítek s cenou do prodejny"}</button>`})()}
-    <button class="btn" type="button" data-skllab="${esc(cis)}">${lab?`Skladový štítek už je v tisku (${fmt(lab.q)}) – přidat další`:"Skladový štítek (regál ve skladu)"}</button>
+    ${(()=>{const n=labInTypes(cis).filter(x=>x.q).map(x=>x.t.name+" "+fmt(x.q));return `<button class="btn" type="button" data-skllabgo="${esc(cis)}">Tisk štítku…${n.length?` <span class="hint">(v tisku: ${esc(n.join(", "))})</span>`:""}</button>`})()}
     ${S.cam?`<button class="btn primary" type="button" id="resume">Skenovat další</button>`:""}
   </section>`;
 }
@@ -2538,6 +2537,14 @@ function labMiniJcs(cis){const p=labPInfo(cis),b=labMiniBal(cis);
   if(p.cena>0&&b&&b.v>0&&(b.u==="kg"||b.u==="l"))return `100 ${b.u==="kg"?"g":"ml"} = ${fmtKc2(p.cena/b.v/10)}`;
   if(p.cena>0&&b&&b.v>0&&b.u==="m")return `1 m = ${fmtKc2(p.cena/b.v)}`;
   return p.jcs||""}
+/* kolik kusů daného zboží je v tisku u každého typu štítku */
+function labInTypes(cis){return LAB_TYPES.map(t=>{let q=0;if(t.id==="prodejna"){const x=(S.lab.pq||[]).find(y=>y[0]===cis);q=x?x[1]:0}else{const x=(S.lab._it[t.id]||[]).find(y=>y.cis===cis);q=x?x.q:0}return {t,q}})}
+/* zboží poslané ze Skladu: vybrat, na jaký typ štítku ho přidat */
+function labPendHtml(){const c=S.lab.pend;if(!c)return "";const r=itemRow(c);
+  return `<section class="panel" style="border-color:var(--accent)"><h2>Jaký štítek vytisknout?</h2>
+    <p style="margin:0"><b>${esc(r?r[0]:c)}</b> <span class="code">${esc(c)}</span></p>
+    <div class="tiles">${labInTypes(c).map(x=>`<button type="button" class="tile sup" data-labpend="${x.t.id}"><span><b>${esc(x.t.name)}</b><small>${esc(x.t.desc.split(" · ")[0]+" · "+x.t.desc.split(" · ")[1])}${x.q?` · v tisku už ${fmt(x.q)}`:""}</small></span><span class="go">+</span></button>`).join("")}</div>
+    <button type="button" class="btn" data-labpend="">Zrušit</button></section>`}
 function labLayout(slots){return labIsP()?LABP.layout(slots,labDatum()):labIsM()?LABM.layout(slots,S.lab.miniCena,S.lab.microQr):LAB.layout(slots,S.lab.showNum)}
 const labThin=()=>S.lab.type!=="regal";
 /* velikost balení z textu („0,7 kg“, „400 ml“, „2,5l“, „25 m“) → {v v základní jednotce, u: kg/l/m, txt} */
@@ -2670,7 +2677,7 @@ function viewLabP(){
     </div>`}).join("");
   const n=labPRows().reduce((a,b)=>a+b[1],0);
   return `<div class="labgrid">
-  <div class="labcol">
+  <div class="labcol">${labPendHtml()}
     ${typ}
     <section class="panel"><h2>Přidat zboží</h2>
       ${S.cam?"":`<button class="btn primary" type="button" id="camStart">Skenovat kamerou (každý kód = 1 štítek)</button>`}
@@ -2704,7 +2711,7 @@ function viewLab(){
       <div class="labname"><input type="text" id="labn~${esc(it.cis)}" data-labn="${i}" value="${esc(labName(it))}" title="V Cézaru: ${esc(it.n)}"${ed?' class="edited"':""} aria-label="Název na štítku"><button type="button" class="linkbtn" data-lab="reset" data-i="${i}"${ed?"":" hidden"} title="Vrátit název z Cézaru">původní</button></div>
     </div>`}).join("");
   return `<div class="labgrid">
-  <div class="labcol">
+  <div class="labcol">${labPendHtml()}
     <section class="panel"><h2>Typ štítku</h2>
       <div class="chips">${LAB_TYPES.map(t=>`<button type="button" class="chip" data-labtype="${t.id}" aria-pressed="${L.type===t.id}">${esc(t.name)}</button>`).join("")}</div>
       <p class="hint" style="margin:0">${esc(LAB_TYPES.find(t=>t.id===L.type).desc)}</p></section>
@@ -2847,11 +2854,15 @@ document.addEventListener("click",e=>{
   if(b.dataset.skldl){const c=b.dataset.skldl;if(S.cam)camStop();goModule("dodaci");S.dstep="items";
     if(dlDraft().odb){S.current=c;render();window.scrollTo(0,0);requestAnimationFrame(()=>{const q=$("#qty");if(q){q.focus();q.select()}})}
     else{S.dlPending=c;render();toast("Vyberte firmu – zboží se pak otevře samo.")}return}
+  if(b.dataset.skllabgo){if(S.cam)camStop();S.lab.pend=b.dataset.skllabgo;goModule("stitky");return}
   if(b.dataset.skllabp){labPAdd(b.dataset.skllabp,1);toast("Štítek do prodejny přidán – vytiskne se v sekci Štítky");render();return}
   if(b.dataset.skllab){const r=itemRow(b.dataset.skllab);const t=S.lab.type;S.lab.type="regal";labAdd(b.dataset.skllab,r?r[0]:"");S.lab.type=t;toast("Štítek přidán – vytisknete ho v sekci Štítky");render();return}
 });
 document.addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b||S.module!=="stitky")return;
+  if(b.dataset.labpend!=null){const c=S.lab.pend,t=b.dataset.labpend;S.lab.pend=null;
+    if(t&&c){S.lab.type=t;store.set("lab.type",t);S.lab.page=0;S.lab.res=null;const r=itemRow(c);labAdd(c,r?r[0]:"");toast("Přidáno na štítek: "+(LAB_TYPES.find(x=>x.id===t)||{}).name);if(labIsP())labPLoad()}
+    render();window.scrollTo(0,0);return}
   if(b.dataset.labtype){if(S.cam)camStop();S.lab.type=b.dataset.labtype;store.set("lab.type",S.lab.type);S.lab.page=0;S.lab.res=null;S.labConfClear=false;render();if(labIsP())labPLoad();return}
   if(b.dataset.labadd){const r=itemRow(b.dataset.labadd);labAdd(b.dataset.labadd,r?r[0]:"");toast("Přidáno: "+(r?r[0]:b.dataset.labadd));const sc=$(".labres")?.scrollTop||0;render();const l=$(".labres");if(l)l.scrollTop=sc;return}
   if(b.dataset.labq!=null){const q=+b.dataset.labq,u=S.lab.usedQ,i=u.indexOf(q);if(i>=0)u.splice(i,1);else u.push(q);S.lab.page=0;render();return}
