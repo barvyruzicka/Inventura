@@ -1,5 +1,5 @@
 /* Tukan → Motip B2B (shop.app4sales.net/Motip…)
-   Spouští ho záložka „Tukan → HET / B2B“ (het.js ho na tomto webu sám načte).
+   Spouští ho záložka „Tukan → B2B / B2B“ (het.js ho na tomto webu sám načte).
    Seznam zboží přinese Tukan přes schránku (Kopírovat → tady se vloží). Zboží se najde podle EAN
    (Portal4SalesService.GetItemFromScan) a vloží do košíku (ShoppingBag.UpdateQuantity).
    Objednávku NIKDY neodesílá – to udělá člověk v košíku. */

@@ -1,5 +1,5 @@
-/* Tukan → HET B2B
-   Spouští se záložkou „Tukan → HET“ na stránce b2b.het.cz, kde je uživatel sám přihlášený.
+/* Tukan → B2B B2B
+   Spouští se záložkou „Tukan → B2B“ na stránce b2b.het.cz, kde je uživatel sám přihlášený.
    Seznam zboží přinese Tukan v adrese stránky (#tukan=…). Skript založí NOVOU rozpracovanou objednávku
    pojmenovanou datem a vloží do ní zboží. Objednávku NIKDY neodesílá – to udělá člověk v HET.
    Do jiné rozpracované objednávky (např. „TEST“) nikdy nic nevkládá. */
@@ -7,7 +7,7 @@
   'use strict';
   /* stejná záložka slouží i pro Motip B2B (app4sales) */
   if (location.hostname === 'shop.app4sales.net') { var ms = document.createElement('script'); ms.src = 'https://barvyruzicka.github.io/Inventura/motip.js?v=' + Date.now(); document.body.appendChild(ms); return; }
-  if (location.hostname !== 'b2b.het.cz') { alert('Záložku „Tukan → HET“ použijte na stránce b2b.het.cz (otevře ji tlačítko v Tukanu).'); return; }
+  if (location.hostname !== 'b2b.het.cz') { alert('Záložku „Tukan → B2B“ použijte na stránce b2b.het.cz (otevře ji tlačítko v Tukanu).'); return; }
   var ID = 'tukan-het-panel';
   var old = document.getElementById(ID); if (old) old.remove();
 
@@ -18,7 +18,7 @@
   document.body.appendChild(box);
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var kc = function (n) { return (Math.round(n * 100) / 100).toLocaleString('cs-CZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' Kč'; };
-  var head = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b style="font-size:17px;color:#1b6e3a">Tukan → HET</b><button type="button" data-x="1" style="border:0;background:none;font-size:22px;cursor:pointer">×</button></div>';
+  var head = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b style="font-size:17px;color:#1b6e3a">Tukan → B2B</b><button type="button" data-x="1" style="border:0;background:none;font-size:22px;cursor:pointer">×</button></div>';
   var show = function (html) { box.innerHTML = head + html; };
   box.addEventListener('click', function (e) { if (e.target.closest('[data-x]')) box.remove(); });
 
@@ -29,11 +29,11 @@
     else data = JSON.parse(localStorage.getItem('tukanHetData') || 'null');
   } catch (e) { data = null; }
   if (!data || !data.items || !data.items.length || Date.now() - (data.t || 0) > 6 * 3600e3) {
-    show('<p>Nemám seznam z Tukanu (nebo je starší než 6 hodin).</p><p>V Tukanu otevřete <b>Objednávky → HET</b> a klepněte na <b>Připravit objednávku v HET B2B</b>. Až se otevře HET, klepněte znovu na záložku <b>Tukan → HET</b>.</p>');
+    show('<p>Nemám seznam z Tukanu (nebo je starší než 6 hodin).</p><p>V Tukanu otevřete <b>Objednávky → HET</b> a klepněte na <b>Připravit objednávku v HET B2B</b>. Až se otevře HET, klepněte znovu na záložku <b>Tukan → B2B</b>.</p>');
     return;
   }
   if (/\/prihlaseni/.test(location.pathname) || document.getElementById('LoginForm')) {
-    show('<p><b>Nejdřív se přihlaste do HET B2B.</b></p><p>Seznam z Tukanu jsem si zapamatoval (' + data.items.length + ' pol.). Po přihlášení klepněte znovu na záložku <b>Tukan → HET</b>.</p>');
+    show('<p><b>Nejdřív se přihlaste do HET B2B.</b></p><p>Seznam z Tukanu jsem si zapamatoval (' + data.items.length + ' pol.). Po přihlášení klepněte znovu na záložku <b>Tukan → B2B</b>.</p>');
     return;
   }
 
@@ -192,7 +192,7 @@
         '<a href="/kosik/prehled/" style="display:inline-block;background:#1b6e3a;color:#fff;border-radius:6px;padding:9px 16px;text-decoration:none">Otevřít košík ›</a>');
     }).catch(function (e) {
       var msg = String(e && e.message || e);
-      show(msg === 'login' ? '<p><b>HET vás odhlásil.</b> Přihlaste se a klepněte znovu na záložku <b>Tukan → HET</b>.</p>' : '<p style="color:#b00"><b>Nepodařilo se:</b> ' + esc(msg) + '</p><p>Zkuste znovu klepnout na záložku. Když to nepůjde, napište Claudovi.</p>');
+      show(msg === 'login' ? '<p><b>HET vás odhlásil.</b> Přihlaste se a klepněte znovu na záložku <b>Tukan → B2B</b>.</p>' : '<p style="color:#b00"><b>Nepodařilo se:</b> ' + esc(msg) + '</p><p>Zkuste znovu klepnout na záložku. Když to nepůjde, napište Claudovi.</p>');
     });
   };
 
@@ -208,6 +208,6 @@
       if (need.length) vyber(); else vlozit();
     })
     .catch(function (e) {
-      show(String(e && e.message) === 'login' ? '<p><b>Nejdřív se přihlaste do HET B2B</b>, pak klepněte znovu na záložku <b>Tukan → HET</b>.</p>' : '<p style="color:#b00">Nepodařilo se načíst katalog HET: ' + esc(e && e.message || e) + '</p>');
+      show(String(e && e.message) === 'login' ? '<p><b>Nejdřív se přihlaste do HET B2B</b>, pak klepněte znovu na záložku <b>Tukan → B2B</b>.</p>' : '<p style="color:#b00">Nepodařilo se načíst katalog HET: ' + esc(e && e.message || e) + '</p>');
     });
 })();

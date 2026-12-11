@@ -1176,7 +1176,7 @@ function vitPanel(){
     <div class="oacts"><a class="btn primary" href="${esc(r.url)}" target="_blank" rel="noopener">Otevřít ve Vitonu ↗</a><button class="btn" type="button" data-vitclose="1">Zavřít</button></div>
     <p class="hint" style="margin:0">Když vás Viton při otevření odhlásí, přihlaste se znovu – objednávka tam zůstane mezi rozpracovanými.</p>`;
 }
-/* ---- HET: v HET B2B je přihlášení chráněné reCAPTCHA → objednávku založí záložka „Tukan → HET“ (het.js) v prohlížeči,
+/* ---- HET: v HET B2B je přihlášení chráněné reCAPTCHA → objednávku založí záložka „Tukan → B2B“ (het.js) v prohlížeči,
    kde je člověk do HET přihlášený. Tukan jen předá seznam v adrese (#tukan=…, na server HET se neposílá). Nic se neodesílá. */
 const HET_BM="javascript:(function(){var s=document.createElement('script');s.src='https://barvyruzicka.github.io/Inventura/het.js?v='+Date.now();document.body.appendChild(s)})()";
 function hetRun(){
@@ -1201,18 +1201,18 @@ async function motipRun(){
 }
 function motipPanel(){
   const v=S.motip;
-  return `<div class="warnbox"><b>Otevřel jsem Motip B2B v novém okně</b> (${v.n} pol.)${v.ok?" a seznam zkopíroval do schránky":""}. Tam klepněte na záložku <b>Tukan → HET</b> (stejná jako u HET) – zboží se samo vloží do košíku. Odeslání je vždy na vás. Potom tady dejte <b>Vše objednáno</b>.</div>
+  return `<div class="warnbox"><b>Otevřel jsem Motip B2B v novém okně</b> (${v.n} pol.)${v.ok?" a seznam zkopíroval do schránky":""}. Tam klepněte na záložku <b>Tukan → B2B</b> – zboží se samo vloží do košíku. Odeslání je vždy na vás. Potom tady dejte <b>Vše objednáno</b>.</div>
     ${v.ok?"":`<p class="hint">Schránka nejde použít – zkopírujte tento text (podržet → Kopírovat) a vložte ho do okénka v Motip:</p><textarea readonly style="width:100%;height:70px" onclick="this.select()">${esc(v.txt)}</textarea>`}
     <p class="hint" style="margin:6px 0">Záložku ještě nemáte? Zobrazte lištu záložek (Ctrl+Shift+B) a <b>přetáhněte na ni</b>:
-      <a href="${HET_BM}" class="btn" style="margin-left:4px" onclick="event.preventDefault();toast('Odkaz nepoužívejte klepnutím – přetáhněte ho myší na lištu záložek.')">Tukan → HET</a></p>
+      <a href="${HET_BM}" class="btn" style="margin-left:4px" onclick="event.preventDefault();toast('Odkaz nepoužívejte klepnutím – přetáhněte ho myší na lištu záložek.')">Tukan → B2B</a></p>
     <div class="oacts"><button class="btn" type="button" data-supact="motip" data-sup="Motip">Otevřít Motip znovu</button><button class="btn" type="button" data-motipclose="1">Zavřít</button></div>`;
 }
 function hetPanel(){
   const v=S.het;
   return `<div class="warnbox"><b>Otevřel jsem HET B2B v novém okně</b> (${v.n} pol., objednávka ${esc(v.name)}). Když nejste přihlášený, přihlaste se.
-      Pak tam klepněte na záložku <b>Tukan → HET</b> – objednávka se založí a naplní sama. Odeslání je vždy na vás (v HET zvolte Dodávka HET). Potom tady dejte <b>Vše objednáno</b>.</div>
+      Pak tam klepněte na záložku <b>Tukan → B2B</b> – objednávka se založí a naplní sama. Odeslání je vždy na vás (v HET zvolte Dodávka HET). Potom tady dejte <b>Vše objednáno</b>.</div>
     <p class="hint" style="margin:6px 0">Záložku přidáte jednou: zobrazte lištu záložek (Ctrl+Shift+B) a <b>přetáhněte na ni tento odkaz</b>:
-      <a href="${HET_BM}" class="btn" style="margin-left:4px" onclick="event.preventDefault();toast('Odkaz nepoužívejte klepnutím – přetáhněte ho myší na lištu záložek.')">Tukan → HET</a></p>
+      <a href="${HET_BM}" class="btn" style="margin-left:4px" onclick="event.preventDefault();toast('Odkaz nepoužívejte klepnutím – přetáhněte ho myší na lištu záložek.')">Tukan → B2B</a></p>
     <div class="oacts"><button class="btn" type="button" data-supact="het" data-sup="HET">Otevřít HET znovu</button><button class="btn" type="button" data-hetclose="1">Zavřít</button></div>`;
 }
 /* ---- Sokrates: Tukan naplní KOŠÍK v e-shopu barvy-sokrates.eu (objednávku odešle člověk v e-shopu) ---- */
