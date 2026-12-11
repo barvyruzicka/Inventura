@@ -2254,7 +2254,7 @@ function exportCsv(){
    4 × 12 štítků po 52,5 × 24,75 mm. Další typy se přidají do LAB_TYPES. */
 const LAB_TYPES=[{id:"prodejna",name:"Do prodejny (s cenou)",desc:"Obyčejný papír A4 · 24 štítků 60 × 33 mm · QR kód, název, číslo zboží, MJ, cena s DPH a cena za jednotku · seznam je společný pro všechny (telefon i PC)"},
   {id:"regal",name:"Skladový regál",desc:"Samolepka A4 dělená na 4 díly · 48 štítků 52,5 × 24,75 mm · číslo zboží, název, QR kód a velikost balení (bez ceny) · seznam jen v tomto zařízení"},
-  {id:"mini",name:"Mini s QR (Artemiss)",desc:"Obyčejný papír A4 · 102 štítků 30 × 16 mm k vystřižení · QR kód s číslem zboží (na pokladně se načte), krátký název a cena · seznam jen v tomto zařízení"}];
+  {id:"mini",name:"Mini s QR (Artemiss)",desc:"Obyčejný papír A4 · 78 štítků 30 × 20 mm k vystřižení · QR kód s číslem zboží (na pokladně se načte), krátký název a cena · seznam jen v tomto zařízení"}];
 const LAB=(()=>{
   const C128=["212222", "222122", "222221", "121223", "121322", "131222", "122213", "122312", "132212", "221213", "221312", "231212", "112232", "122132", "122231", "113222", "123122", "123221", "223211", "221132", "221231", "213212", "223112", "312131", "311222", "321122", "321221", "312212", "322112", "322211", "212123", "212321", "232121", "111323", "131123", "131321", "112313", "132113", "132311", "211313", "231113", "231311", "112133", "112331", "132131", "113123", "113321", "133121", "313121", "211331", "231131", "213113", "213311", "213131", "311123", "311321", "331121", "312113", "312311", "332111", "314111", "221411", "431111", "111224", "111422", "121124", "121421", "141122", "141221", "112214", "112412", "122114", "122411", "142112", "142211", "241211", "221114", "413111", "241112", "134111", "111242", "121142", "121241", "114212", "124112", "124211", "411212", "421112", "421211", "212141", "214121", "412121", "111143", "111341", "131141", "114113", "114311", "411113", "411311", "113141", "114131", "311141", "411131", "211412", "211214", "211232", "2331112"];
   const G={pageW:210,pageH:297,cols:4,rows:12,cellW:52.5,cellH:24.75,side:2,barH:10,barBottom:3,module:0.27,minModule:0.19,bwr:0.05}; /* varianta J ze zkušebního archu 20. 11. 2026 – nejlépe čitelná po tisku */
@@ -2471,7 +2471,7 @@ const MQR=(()=>{
 /* ===== Mini štítky s QR (od 11. 12. 2026) pro malé barvičky (Artemiss): 30 × 16 mm, 6 × 17 = 102 na obyčejné A4,
    vlevo QR kód s číslem zboží, vpravo krátký název (až 3 řádky) a cena s DPH. Stříhá se podle šedých čar. */
 const LABM=(()=>{
-  const G={cols:6,rows:17,w:30,h:16,x0:15,y0:12.5,qr:9.6};   /* QR 9,6 mm (verze 1 = 21 modulů po 0,46 mm) – 11. 12. 2026 zmenšeno z 12,6 mm */
+  const G={cols:6,rows:13,w:30,h:20,x0:15,y0:18.5,qr:9.6};   /* QR 9,6 mm (verze 1 = 21 modulů po 0,46 mm) – 11. 12. 2026 zmenšeno z 12,6 mm */
   const NF='"Barlow Condensed","Arial Narrow",sans-serif';
   const cv=document.createElement("canvas").getContext("2d");
   const mm=(t,pt)=>{cv.font='700 100px '+NF;return cv.measureText(t).width/100*pt*0.35278};
@@ -2727,7 +2727,7 @@ function viewLab(){
   <section class="panel labprev"><div class="row" style="justify-content:space-between"><h2>Náhled archu</h2>
     <span class="row"><button type="button" class="btn" data-lab="prev" aria-label="Předchozí arch">‹</button><span id="labPi">${labPages().length?S.lab.page+1:1} / ${Math.max(1,labPages().length)}</span><button type="button" class="btn" data-lab="next" aria-label="Další arch">›</button></span></div>
     <div class="labsheet" id="labSheet">${labSheetHtml()}</div>
-    <p class="hint" style="margin:0;text-align:center">${labIsM()?`<span style="color:#8c8c8c">——</span> čáry pro střih · štítek 30 × 16 mm`:`<span style="color:#d9603f">– – –</span> kde se arch odlepuje (netiskne se) · <span style="color:#8c8c8c">——</span> čáry pro střih`}</p>
+    <p class="hint" style="margin:0;text-align:center">${labIsM()?`<span style="color:#8c8c8c">——</span> čáry pro střih · štítek 30 × 20 mm`:`<span style="color:#d9603f">– – –</span> kde se arch odlepuje (netiskne se) · <span style="color:#8c8c8c">——</span> čáry pro střih`}</p>
   </section></div>`;
 }
 function labAction(act,b){
