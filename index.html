@@ -892,7 +892,7 @@ function omPanel(){
         <input type="text" inputmode="decimal" data-mq="${esc(cis)}" value="${esc(v.qty)}" aria-label="Počet" style="width:64px;text-align:center">
         <button type="button" class="chip" data-munit="${esc(cis)}" aria-pressed="${v.unit==="bal"}">${v.unit==="bal"?"bal.":"ks"}</button>
         <button type="button" class="btn" data-mdel="${esc(cis)}" aria-label="Odebrat">✕</button></span>
-      <span class="s">${esc(cis)}${v.unit==="bal"?(kpc?` · = ${fmt((parseQ(v.qty)||0)*kpc)} ks`:" · počet kusů v balení neznám"):(kpc>1&&(parseQ(v.qty)||0)<kpc?` · <b style="color:var(--bad,#c33)">v balení ${fmt(kpc)} ks – nemá být „bal.“?</b>`:"")}
+      <span class="s">${esc(cis)}${v.unit==="bal"?(kpc?` · = ${fmt((parseQ(v.qty)||0)*kpc)} ks`:` · ≈ ${fmt((parseQ(v.qty)||0)*KPC_ODHAD)} ks (odhad ${KPC_ODHAD}/bal.)`):(kpc>1&&(parseQ(v.qty)||0)<kpc?` · <b style="color:var(--bad,#c33)">v balení ${fmt(kpc)} ks – nemá být „bal.“?</b>`:"")}
         ${fx?"":` · <select data-msup="${esc(cis)}" aria-label="Dodavatel"><option value="">Nezařazeno (přiřadím později)</option>${sups.map(n=>`<option${v.sup===n?" selected":""}>${esc(n)}</option>`).join("")}</select>`}</span>
     </div>`}).join("")}</div>
     <div class="oacts"><button class="btn primary big" type="button" id="omSave">Zapsat ${list.length} pol. do objednávky</button><button class="btn" type="button" id="omClear">Zrušit výběr</button></div></section>
@@ -954,12 +954,14 @@ const vkey=t=>norm(t).replace(/[\s\-_.]/g,"");
 function varMatch(vr,note){if(!vr||!String(note||"").trim())return null;const g=gritOf(note),n=vkey(note);
   for(const x of [...vr].sort((a,b)=>vkey(b[0]).length-vkey(a[0]).length)){const l=vkey(x[0]);if(/^p\d+$/.test(l)){if(g&&l===vkey(g))return x}else if(l&&n.includes(l))return x}
   return null}
+/* prozatím (11. 12. 2026): když karta nemá „Množství v balení“ (prázdné nebo 1), počítá se balení jako 6 ks – nejběžnější u sprejů a plechovek */
+const KPC_ODHAD=6;
 function kpcFor(cis,note){const x=varMatch(varOf(cis),note);if(x&&+x[1]>1)return +x[1];return kpcOf(cis)}
 function vksTxt(cis,v){
   const vr=varOf(cis),miss=vr&&String(v.note||"").trim()&&!varMatch(vr,v.note),mt=`„${String(v.note).trim()}“ v ceníku Smirdex není`;
   if(v.unit!=="bal")return miss?mt+" – zkontrolujte":"";
   const k=kpcFor(cis,v.note);
-  return (k?`= ${fmt(Math.round((parseQ(v.qty)||0)*k*1000)/1000)} ks (bal. po ${fmt(k)})`:"počet kusů v balení neznám – zkontrolujte")+(miss?" · "+mt:"");
+  return (k?`= ${fmt(Math.round((parseQ(v.qty)||0)*k*1000)/1000)} ks (bal. po ${fmt(k)})`:(v.unit==="bal"?`≈ ${fmt(Math.round((parseQ(v.qty)||0)*KPC_ODHAD*1000)/1000)} ks (na kartě chybí balení, počítám ${KPC_ODHAD} ks)`:"počet kusů v balení neznám – zkontrolujte"))+(miss?" · "+mt:"");
 }
 function balKs(r){const k=r[8]==="bal"?kpcFor(r[4],r[9]):0;return k?" = "+fmt(Math.round(r[7]*k*1000)/1000)+" ks":""}
 const ABR_RE=/brus|smirdex|smirek|zrnit|mirka|abraz|rouno/;
@@ -1193,7 +1195,7 @@ const MOTIP_URL="https://shop.app4sales.net/Motip.C0500/#index?edition=1";
 async function motipRun(){
   const rows=S.ord.rows.filter(r=>r[3]==="Motip"&&r[10]==="Zapsáno");
   if(!rows.length){toast("U Motip teď nic nečeká na objednání.");return}
-  const items=rows.map(r=>{const k=r[8]==="bal"?kpcFor(r[4],r[9]):1;return {id:r[0],cis:r[4]||"",ean:r[6]||"",nm:r[5],ks:Math.round(r[7]*(k||1)*1000)/1000,note:r[9]||"",warn:r[8]==="bal"&&!k?`${fmt(r[7])} bal. – počet kusů v balení neznám, zkontrolujte`:""}});
+  const items=rows.map(r=>{const k0=r[8]==="bal"?kpcFor(r[4],r[9]):1,k=k0||KPC_ODHAD;return {id:r[0],cis:r[4]||"",ean:r[6]||"",nm:r[5],ks:Math.round(r[7]*k*1000)/1000,note:r[9]||"",warn:r[8]==="bal"&&!k0?`${fmt(r[7])} bal. – na kartě chybí balení, počítáno ${KPC_ODHAD} ks/bal., zkontrolujte`:""}});
   const txt=JSON.stringify({tukan:"motip",t:Date.now(),items});
   let ok=false;try{await navigator.clipboard.writeText(txt);ok=true}catch(e){}
   window.open(MOTIP_URL,"motip");
@@ -1220,7 +1222,7 @@ const SOK_ERR={busy:"Košík u Sokratesu právě připravuje někdo jiný. Zkust
 async function sokRun(){
   if(S.sok&&S.sok.busy)return;
   const pick=(S.sok&&S.sok.pick)||{}, skip=Object.keys((S.sok&&S.sok.skip)||{});
-  const kpc={};S.ord.rows.filter(r=>r[3]==="Sokrates"&&r[10]==="Zapsáno"&&r[8]==="bal").forEach(r=>{const k=kpcFor(r[4],r[9]);if(k)kpc[r[0]]=k});
+  const kpc={};S.ord.rows.filter(r=>r[3]==="Sokrates"&&r[10]==="Zapsáno"&&r[8]==="bal").forEach(r=>{kpc[r[0]]=kpcFor(r[4],r[9])||KPC_ODHAD});
   S.sok={busy:true};S.oopen.add("Sokrates");render();
   let r;
   try{r=await apiPost({a:"sok_prep",name:S.name,pin:S.pin,pick,skip,kpc})}
@@ -1295,8 +1297,8 @@ async function supAction(act,sup,b){
     S.oconf=null;
     const ok=g.filter(r=>r[4]&&!r[13]), bez=g.filter(r=>!r[4]).length, bal=ok.filter(r=>r[8]==="bal"&&!kpcFor(r[4],r[9])).length;
     /* balení bez známého počtu ks: do Cézaru jde počet balení a do Poznámky „N bal. – doplnit ks“, ať je to v objednávce vidět */
-    const items=ok.map(r=>{const k=r[8]==="bal"?kpcFor(r[4],r[9]):1, nb=r[8]==="bal"&&!k;
-      return {id:r[0],cis:r[4],q:Math.round(r[7]*(k||1)*1000)/1000,note:[String(r[9]||""),nb?fmt(r[7])+" bal. – doplnit počet ks":""].filter(Boolean).join(" · ")}});
+    const items=ok.map(r=>{const k0=r[8]==="bal"?kpcFor(r[4],r[9]):1, nb=r[8]==="bal"&&!k0, k=k0||KPC_ODHAD;
+      return {id:r[0],cis:r[4],q:Math.round(r[7]*k*1000)/1000,note:[String(r[9]||""),nb?fmt(r[7])+" bal. – počítáno "+KPC_ODHAD+" ks/bal., zkontrolovat":""].filter(Boolean).join(" · ")}});
     S.ozBusy=sup;render();
     try{const r=await ordPost({a:"ord_cz",sup,items});
       S.ord.rows.forEach(x=>{if(items.some(i=>i.id===x[0]))x[13]=r.cislo});
@@ -1311,7 +1313,7 @@ async function supAction(act,sup,b){
   if(act==="csv"){
     const ok=g.filter(r=>r[4]), bal=ok.filter(r=>r[8]==="bal"&&!kpcFor(r[4],r[9])), skip=g.length-ok.length;
     /* číslo zboží;množství;poznámka (zrnitost, velikost…) – v Cézaru import 04 „Objednávky a dodáky - import (Tukan)“ (UTF-8, 3 údaje) */
-    const lines=ok.map(r=>r[4]+";"+String(Math.round(r[7]*(r[8]==="bal"?kpcFor(r[4],r[9])||1:1)*1000)/1000)+";"+String(r[9]||"").replace(/[;\r\n\t"]+/g," ").trim().slice(0,200));
+    const lines=ok.map(r=>r[4]+";"+String(Math.round(r[7]*(r[8]==="bal"?kpcFor(r[4],r[9])||KPC_ODHAD:1)*1000)/1000)+";"+String(r[9]||"").replace(/[;\r\n\t"]+/g," ").trim().slice(0,200));
     const d=new Date(),p2=n=>String(n).padStart(2,"0"),name=`Objednavka-${sup.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^A-Za-z0-9]+/g,"_")}-${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}.csv`;
     if(!lines.length){toast("Žádná položka s číslem zboží");return}
     const text=lines.join("\r\n")+"\r\n", info=(bal.length?` · ${bal.length} v baleních bez počtu ks v Cézaru – zkontrolujte počet`:"")+(skip?` · ${skip} bez kódu zadejte ručně`:"");
