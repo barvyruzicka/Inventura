@@ -292,7 +292,7 @@ let KEY=URLP.get("k")||store.get("k","");
 if(URLP.get("api")){store.set("api",API);store.set("k",KEY)}
 
 const S={
-  module:modFromHash(), dview:"new", dstep:"items", dfilt:"wait", dsel:null, dconf:null, dq:"", dprint:null, dl:{rows:[],use:{},loaded:false}, odb:store.get("odb",null)||{rows:[],loaded:false,t:0}, oview:"add", omsel:new Map(), omulti:false, skmulti:false, ofilt:"zap", oopen:new Set(), dopen:new Set(), dlq:"", osel:null, oconf:null, ord:{sup:[],rows:[],map:{},loaded:false}, osup:null, ounit:"ks", ofix:"", ochange:false, view:"scan", area:store.get("area","OBCHOD"), name:(store.get("user",null)||{}).name||"", pin:(store.get("user",null)||{}).pin||"", fast:store.get("fast",false),
+  module:modFromHash(), dview:"new", dstep:"items", dfilt:"wait", dsel:null, dconf:null, dq:"", dprint:null, dl:{rows:[],use:{},loaded:false}, odb:store.get("odb",null)||{rows:[],loaded:false,t:0}, oview:"add", omsel:new Map(), omulti:false, skmulti:false, ofilt:"zap", oopen:new Set(), dopen:new Set(), dlq:"", osel:null, oconf:null, ord:{sup:[],rows:[],map:{},loaded:false}, osup:null, ounit:"ks", ofix:"", ochange:false, view:"scan", area:store.get("area","OBCHOD"), name:(store.get("user",null)||{}).name||"", pin:(store.get("user",null)||{}).pin||"", pom:!!(store.get("user",null)||{}).pom, fast:store.get("fast",false),
   people:null, loginName:"", loginMode:"pick", loginMsg:"", newPin:null,
   dev:store.get("dev",null),
   conn:API?"connecting":"none", lastOk:0,
@@ -320,8 +320,13 @@ async function apiGet(params){
 }
 async function apiPost(body){
   const r=await fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({k:KEY},body))});
-  return r.json();
+  const j=await r.json();
+  /* pomocník (brigádník) smí jen do Inventury – server ostatní odmítne */
+  if(j&&j.err==="pom"&&S.name&&!S.pom){S.pom=true;store.set("user",{name:S.name,pin:S.pin,pom:true});if(S.module!=="inventura")goModule("inventura")}
+  return j;
 }
+/* čtení pro stálé lidi – posílá jméno a PIN (pomocníci tato data nedostanou) */
+const apiMine=params=>apiPost(Object.assign({name:S.name,pin:S.pin},params));
 function connOk(){if(S.conn!=="ok"){S.conn="ok";renderStatus()}S.lastOk=Date.now()}
 function connFail(res){
   const was=S.conn;
@@ -624,6 +629,7 @@ function scrollToCard(){requestAnimationFrame(()=>{const c=$("#card");if(c&&S.ca
 
 /* ---------- rendering ---------- */
 function render(){
+  if(S.pom&&S.name&&S.module!=="inventura")S.module="inventura";
   document.body.dataset.area=S.area;
   $("#whoName").textContent=S.name||"nepřihlášen";
   const inv=S.module==="inventura", ord=S.module==="objednavky", dod=S.module==="dodaci", lab=S.module==="stitky", fak=S.module==="faktury", skl=S.module==="sklad", inApp=!!(API&&S.name&&!S.newPin);
@@ -631,7 +637,7 @@ function render(){
   if(ord||dod||fak||skl)document.body.dataset.area="OBCHOD";
   $("#appTitle").lastChild.textContent=inv?"Inventura":ord?"Objednávky":dod?"Dodací listy":lab?"Štítky":fak?"Faktury":skl?"Sklad":"Tukan";
   $("#appLogo").hidden=inv||ord||dod||lab||fak||skl;
-  $("#homeBtn").hidden=!((inv||ord||dod||lab||fak||skl)&&inApp);
+  $("#homeBtn").hidden=S.pom||!((inv||ord||dod||lab||fak||skl)&&inApp);
   $("#areas").hidden=!(inv&&inApp);
   const tabs=$("#tabs"); tabs.hidden=!((inv||ord||dod)&&inApp);
   tabs.innerHTML=inv?[["scan","Počítání"],["overview","Přehled"],["settings","Nastavení"]].map(([v,l])=>`<button type="button" data-view="${v}" aria-current="${S.view===v?"page":"false"}">${l}</button>`).join("")
@@ -734,8 +740,8 @@ const ICONS={
 /* ---- směny z Google kalendáře „Prodejna BL“ (jen zobrazení, mění se v kalendáři) ---- */
 let smBusy=false;
 async function loadSmeny(){
-  if(!API||!S.name||smBusy||(S.smeny&&Date.now()-S.smeny.t<6e5))return; smBusy=true;
-  try{const r=await apiGet({a:"smeny"});if(r.ok){S.smeny={dny:r.dny||[],dnes:r.dnes,t:Date.now()};if(S.module==="home")render()}}
+  if(!API||!S.name||S.pom||smBusy||(S.smeny&&Date.now()-S.smeny.t<6e5))return; smBusy=true;
+  try{const r=await apiMine({a:"smeny"});if(r.ok){S.smeny={dny:r.dny||[],dnes:r.dnes,t:Date.now()};if(S.module==="home")render()}}
   catch(e){}finally{smBusy=false}
 }
 const DNY=["neděle","pondělí","úterý","středa","čtvrtek","pátek","sobota"];
@@ -845,8 +851,8 @@ function supInfo(n){return S.ord.sup.find(x=>x[0]===n)||[n,"Jinak","",""]}
 const dmy=t=>{if(!t)return"";const d=new Date(t);return d.getDate()+". "+(d.getMonth()+1)+"."};
 let ordBusy=false;
 async function loadOrders(){
-  if(!API||!S.name||ordBusy)return; ordBusy=true;
-  try{const r=await apiGet({a:"ord"});
+  if(!API||!S.name||S.pom||ordBusy)return; ordBusy=true;
+  try{const r=await apiMine({a:"ord"});
     if(r.ok){S.ord={sup:r.sup||[],rows:r.rows||[],map:r.map||{},vary:r.vary||{},varSup:r.varSup||{},loaded:true};connOk();
       if(S.module==="sklad"&&S.current)render();else if(S.module==="objednavky"||S.module==="home"){const a=document.activeElement;if(!(a&&a.tagName==="INPUT"&&a.closest("#main")))render();else renderLight()}}
     else connFail(r);
@@ -1366,19 +1372,19 @@ function dlGroups(rows){const m=new Map();rows.forEach(r=>{if(!m.has(r[1]))m.set
 function dlOpenCount(){return new Set(S.dl.rows.filter(r=>r[14]==="Vystaveno"&&!dlInCz(r)).map(r=>r[1])).size}
 let dlBusy=false,odbBusy=false;
 async function loadDl(){
-  if(!API||!S.name||dlBusy)return; dlBusy=true;
+  if(!API||!S.name||S.pom||dlBusy)return; dlBusy=true;
   const all=S.dfilt==="vse"&&S.dview==="list"?1:0;
-  try{const r=await apiGet({a:"dl",all});
+  try{const r=await apiMine({a:"dl",all});
     if(r.ok){S.dl={rows:r.rows||[],use:r.use||{},admins:r.admins||[],cz:r.cz||null,loaded:true,all:!!all};connOk();
       if(S.module==="dodaci"||S.module==="home"){const a=document.activeElement;if(!(a&&a.tagName==="INPUT"&&a.closest("#main"))&&!S.sigDrawing)render()}}
     else connFail(r);
   }catch(e){connFail()}finally{dlBusy=false}
 }
 async function loadOdb(force){
-  if(!API||!S.name||odbBusy)return;
+  if(!API||!S.name||S.pom||odbBusy)return;
   if(!force&&S.odb.loaded&&Date.now()-S.odb.t<36e5)return;
   odbBusy=true;
-  try{const r=await apiGet({a:"odb"});if(r.ok){S.odb={rows:r.rows||[],at:r.at||"",loaded:true,t:Date.now()};store.set("odb",S.odb);if(S.module==="dodaci"&&!S.dd?.odb)render()}}
+  try{const r=await apiMine({a:"odb"});if(r.ok){S.odb={rows:r.rows||[],at:r.at||"",loaded:true,t:Date.now()};store.set("odb",S.odb);if(S.module==="dodaci"&&!S.dd?.odb)render()}}
   catch(e){}finally{odbBusy=false}
 }
 function odbLi(r){const n=S.dl.use[r[0]]||0;
@@ -2072,7 +2078,7 @@ document.addEventListener("keydown",e=>{if(S.kedit&&e.key==="Escape")kartaClose(
 
 function goModule(m){
   if(S.cam)camStop();
-  S.module=["inventura","objednavky","dodaci","stitky","faktury","sklad"].includes(m)?m:"home";
+  S.module=S.pom?"inventura":["inventura","objednavky","dodaci","stitky","faktury","sklad"].includes(m)?m:"home";
   S.current=null;S.dlPending=null;S.choices=null;S.results=null;S.notFound=null;S.query="";
   if(S.module==="objednavky"){S.ofix="";S.oview="add";loadOrders()}
   if(S.module==="dodaci"){S.dview="new";S.dprint=null;S.dlDone=null;S.dq="";dlResetEmpty();loadDl();loadOdb()}
@@ -2110,11 +2116,11 @@ async function loadPeople(){
   try{const r=await apiGet({a:"people"});if(r.ok){S.people=r.names;connOk()}else{connFail(r);S.people=S.people||[]}}catch(e){connFail();S.people=S.people||[]}
   if(!S.name)render();
 }
-function setUser(name,pin){S.name=name;S.pin=pin;store.set("user",{name,pin});S.loginMode="pick";S.loginMsg="";S.loginName=""}
+function setUser(name,pin,pom){S.name=name;S.pin=pin;S.pom=!!pom;store.set("user",{name,pin,pom:S.pom});if(S.pom){S.module="inventura";S.view="scan"}S.loginMode="pick";S.loginMsg="";S.loginName=""}
 async function doLogin(name,pin){
   pin=String(pin||"").trim(); if(!pin){S.loginMsg="Zadejte PIN.";render();return}
   try{const r=await apiPost({a:"login",name,pin});
-    if(r.ok){setUser(r.name,pin);render();flush();loadOrders();loadDl();loadOdb();loadSmeny();toast("Přihlášen: "+r.name)}
+    if(r.ok){setUser(r.name,pin,r.pom);render();flush();loadOrders();loadDl();loadOdb();loadSmeny();toast("Přihlášen: "+r.name)}
     else if(r.err==="pin"){S.loginMsg="Špatný PIN.";render()}
     else{S.loginMsg="Přihlášení se nepovedlo ("+(r.err||"chyba")+").";render()}
   }catch(e){S.loginMsg="Bez spojení s tabulkou. Zkuste to za chvíli.";render()}
@@ -2122,13 +2128,13 @@ async function doLogin(name,pin){
 async function doJoin(name,hostpin){
   name=String(name||"").trim(); if(!name){S.loginMsg="Napište své jméno.";render();return}
   try{const r=await apiPost({a:"join",name,hostpin:String(hostpin||"").trim()});
-    if(r.ok){setUser(r.name,r.pin);S.newPin=r.pin;render();loadPeople();loadOrders();loadDl()}
+    if(r.ok){setUser(r.name,r.pin,true);S.newPin=r.pin;render();loadPeople()}
     else S.loginMsg=r.err==="hostpin"?"Špatný PIN pro pomocníky.":r.err==="exists"?"Toto jméno už v seznamu je. Vyberte ho na seznamu, nebo přidejte příjmení.":"Přihlášení se nepovedlo.",render();
   }catch(e){S.loginMsg="Bez spojení s tabulkou. Zkuste to za chvíli.";render()}
 }
 function logout(msg){
   if(S.cam)camStop();
-  S.name="";S.pin="";store.set("user",null);S.view="scan";S.module="home";S.current=null;S.loginMode="pick";
+  S.name="";S.pin="";S.pom=false;store.set("user",null);S.view="scan";S.module="home";S.current=null;S.loginMode="pick";
   if(msg)toast(msg); render(); loadPeople();
 }
 function overviewRows(){
@@ -2179,7 +2185,7 @@ function viewSettings(){
   let h=`<section class="panel"><h2>Přihlášený</h2>
     <div class="row" style="justify-content:space-between"><b style="font-size:18px">${esc(S.name)}</b><button class="btn" type="button" id="logoutBtn">Odhlásit</button></div>
     <p class="hint" style="margin:0">Na jednom telefonu se lidé mohou střídat: odhlásit a přihlásit se svým jménem a PINem.</p></section>`;
-  h+=`<section class="panel"><h2>Připojit další telefon</h2>
+  if(!S.pom)h+=`<section class="panel"><h2>Připojit další telefon</h2>
     <p class="hint" style="margin:0">Na druhém telefonu otevřete fotoaparát a naskenujte tento kód. Otevře se inventura propojená se stejnou tabulkou.</p>
     <div id="qr"></div>
     <button class="btn" type="button" id="copyLink">Zkopírovat odkaz</button>
@@ -2233,6 +2239,13 @@ function exportXlsx(){
   const diff=[["Název zboží","Číslo zboží","Čárový kód","Stav na skladě","Spočítáno","Rozdíl"]];
   S.catalog.map(r=>{const o=t.get(r[2]);const c=o?o.ALL:0;const s=+r[3]||0;return [r[0],r[2],r[1]||"",s,c,c-s]}).filter(x=>x[5]!==0&&(x[3]>0||x[4]>0)).sort((a,b)=>Math.abs(b[5])-Math.abs(a[5])).forEach(x=>diff.push(x));
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(diff),"Rozdíly");
+  /* kdo co počítal – po lidech a úsecích (kvůli dohledání při nesrovnalosti) */
+  const kdo=[["Kdo","Úsek","Číslo zboží","Název zboží","Spočítáno","Naposledy"]];
+  allDocIds().map(id=>({id,nm:docName(id)||"bez jména",a:areaOf(id)})).sort((x,y)=>x.nm.localeCompare(y.nm,"cs")||x.a.localeCompare(y.a)).forEach(d=>{
+    const it=itemsOf(d.id);Object.keys(it).filter(k=>+it[k].q>0).sort((x,y)=>it[x].t-it[y].t).forEach(k=>{
+      kdo.push([d.nm,AREA_LABEL[d.a]||d.a,k.startsWith("?")?"":k,k.startsWith("?")?(it[k].n||"Neznámé zboží")+" (kód "+k.slice(1)+")":itemName(k),+it[k].q,it[k].t?new Date(it[k].t).toLocaleString("cs-CZ"):""])})});
+  const wsK=XLSX.utils.aoa_to_sheet(kdo);wsK["!cols"]=[{wch:18},{wch:10},{wch:14},{wch:44},{wch:10},{wch:19}];
+  XLSX.utils.book_append_sheet(wb,wsK,"Kdo co počítal");
   const unk=[...t].filter(([k,o])=>k.startsWith("?")&&o.ALL>0);
   if(unk.length){const u=[["Popis","Načtený kód","Sklad","Obchod","Míchárna","Celkem"]];unk.forEach(([k,o])=>u.push([o.n||"",k.slice(1),o.SKLAD,o.OBCHOD,o.MICHARNA,o.ALL]));XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(u),"Mimo katalog")}
   if(S.inv&&S.inv.start){const info=[["Inventura zahájena",S.inv.start],["Stavy z Cézaru k",S.inv.stav||""],["Ukončena",S.inv.end||""],["Export z aplikace",new Date().toLocaleString("cs-CZ")]];
@@ -2649,7 +2662,7 @@ async function labOpFlush(){
 }
 async function labPLoad(){
   if(!API||!S.name||labPBusy||labOpQ.length)return;labPBusy=true;
-  try{const r=await apiGet({a:"lab"});if(r.ok&&!labOpQ.length){const ch=JSON.stringify([r.rows,r.map])!==JSON.stringify([S.lab.pq,S.lab.pm]);S.lab.pq=r.rows||[];S.lab.pm=r.map||{};const first=!S.lab.pLoaded;S.lab.pLoaded=true;
+  try{const r=await apiMine({a:"lab"});if(r.ok&&!labOpQ.length){const ch=JSON.stringify([r.rows,r.map])!==JSON.stringify([S.lab.pq,S.lab.pm]);S.lab.pq=r.rows||[];S.lab.pm=r.map||{};const first=!S.lab.pLoaded;S.lab.pLoaded=true;
     if(S.module==="stitky"&&labIsP()&&(ch||first)){const a=document.activeElement;if(a&&/INPUT|TEXTAREA/.test(a.tagName)&&a.closest("#main"))labRefresh();else render()}}}
   catch(e){}finally{labPBusy=false}
 }
