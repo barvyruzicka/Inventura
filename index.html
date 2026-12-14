@@ -512,6 +512,7 @@ async function camStart(){
 }
 function camStop(){
   clearTimeout(CAM.timer); S.cam=false;
+  if(S.kScan){S.kScan=false;setTimeout(kartaRender,0)}   /* kamera vypnutá při načítání kódu ke kartě → vrátit okno opravy */
   if(CAM.stream)CAM.stream.getTracks().forEach(t=>t.stop());
   CAM.stream=null; CAM.track=null; CAM.torch=false;
   $("#video").srcObject=null; $("#cambox").hidden=true; render();
@@ -561,6 +562,7 @@ function onCamCode(code){
   if(code===CAM.last&&now-CAM.lastT<1500){CAM.lastT=now;return}
   CAM.last=code;CAM.lastT=now;
   beep(); const box=$("#cambox"); box.classList.remove("hit"); void box.offsetWidth; box.classList.add("hit");
+  if(S.kScan&&S.kedit){S.kedit.ean=fixScanner(code);S.kScan=false;camStop();kartaRender();toast("Kód načten: "+S.kedit.ean);return}
   const hits=lookupCode(code);
   if(S.module==="stitky"){
     if(hits.length===1){const r=S.catalog[hits[0]];labAdd(r[2],r[0]);const n=labIsP()?((S.lab.pq.find(x=>x[0]===r[2])||[])[1]||1):((S.lab.items.find(x=>x.cis===r[2])||{}).q||1);setCamText(`+1 · ${r[0]} (celkem ${fmt(n)})`);labRefreshP()}
@@ -636,7 +638,7 @@ function render(){
     :ord?[["add","Zapsat"],["list","Seznam"+(ordCount("Zapsáno")?` (${ordCount("Zapsáno")})`:"")]].map(([v,l])=>`<button type="button" data-oview="${v}" aria-current="${S.oview===v?"page":"false"}">${l}</button>`).join("")
     :dod?[["new","Nový dodák"+(dlDraft().items.length?` (${dlDraft().items.length})`:"")],["list","Seznam"+(dlOpenCount()?` (${dlOpenCount()})`:"")]].map(([v,l])=>`<button type="button" data-dview="${v}" aria-current="${S.dview===v&&!S.dprint?"page":"false"}">${l}</button>`).join(""):"";
   $("#areas").innerHTML=AREAS.map(a=>`<button type="button" data-area="${a.id}" aria-pressed="${a.id===S.area}"><i style="background:var(${a.c})"></i>${a.label}</button>`).join("");
-  $("#cambox").hidden=!(S.cam&&((S.view==="scan"&&inv)||(S.oview==="add"&&ord)||(dod&&S.dview==="new"&&!S.dprint&&S.dstep!=="finish"&&dlDraft().odb)||skl||(lab&&labIsP())));
+  $("#cambox").hidden=!(S.cam&&(S.kScan||(S.view==="scan"&&inv)||(S.oview==="add"&&ord)||(dod&&S.dview==="new"&&!S.dprint&&S.dstep!=="finish"&&dlDraft().odb)||skl||(lab&&labIsP())));
   renderStatus();
   const ae=document.activeElement, keep=ae&&ae.id; let sel=null; try{sel=keep&&ae.selectionStart}catch(e){}
   const vals={}, prevCard=S.renderedCard;
@@ -1985,6 +1987,7 @@ function kartaRender(){
   let box=document.getElementById("kedit");
   if(!S.kedit){if(box)box.remove();return}
   if(!box){box=document.createElement("div");box.id="kedit";box.style.cssText="position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:16px";document.body.appendChild(box)}
+  box.style.display=S.kScan?"none":"flex"; if(S.kScan)return;   /* při načítání kódu kamerou je okno schované */
   const k=S.kedit, r=k.cis?itemRow(k.cis):null;
   let h=`<section class="panel" style="max-width:560px;width:100%;margin-top:4vh"><h2 style="margin:0">Oprava karty v Cézaru</h2>
     <div class="warnbox"><b>Změna se zapíše do Cézaru</b> – platí pak i na pokladně a v dokladech. Ukládá se s vaším jménem.</div>`;
@@ -1998,7 +2001,7 @@ function kartaRender(){
     h+=`<div class="hint">Číslo zboží <b>${esc(k.cis)}</b> (nemění se)</div>
       <label>Název zboží<input type="text" id="kNm" value="${esc(k.nm)}" maxlength="250" autocomplete="off"></label>
       ${r&&k.nm!==r[0]?`<div class="hint">Teď v Cézaru: ${esc(r[0])}</div>`:""}
-      <label>Čárový kód (EAN)<input type="text" id="kEan" value="${esc(k.ean)}" inputmode="numeric" autocomplete="off" placeholder="napište nebo načtěte čtečkou"></label>
+      <label>Čárový kód (EAN)<span style="display:flex;gap:6px"><input type="text" id="kEan" value="${esc(k.ean)}" inputmode="numeric" autocomplete="off" placeholder="napište nebo načtěte čtečkou" style="flex:1"><button type="button" class="btn" data-kscan="1" style="white-space:nowrap">📷 Kamerou</button></span></label>
       ${r&&k.ean!==(r[1]||"")?`<div class="hint">Teď v Cézaru: ${r[1]?esc(r[1]):"bez kódu"}${r[1]?" – starý kód v Cézaru přestane platit":""}</div>`:""}
       ${smiCenu()?`<label>Prodejní cena PC-A s DPH (Kč)<input type="text" id="kCena" value="${esc(k.cena||"")}" inputmode="decimal" autocomplete="off"></label>
       ${r&&k.cena!==cenaIn(r[5])?`<div class="hint">Teď v Cézaru: ${r[5]!==""&&+r[5]>0?esc(fmtKc(r[5])):"bez ceny"}</div>`:""}
@@ -2054,6 +2057,9 @@ document.addEventListener("click",e=>{
   if(b.dataset.kclose){kartaClose();return}
   if(b.dataset.kpick){const r=itemRow(b.dataset.kpick);if(r){S.kedit=Object.assign(S.kedit,{cis:r[2],nm:r[0],cena:cenaIn(r[5]),cenab:cenaIn(r[8]),same:r.length>8&&+r[5]>0&&cenaEq(r[5],r[8]),q:""});kartaRender();requestAnimationFrame(()=>{const el=$("#kEan");if(el)el.focus()})}return}
   if(b.dataset.ksave){kartaSave();return}
+  if(b.dataset.kscan){const k=S.kedit,g=id=>{const x=$(id);return x?x.value:null};
+    if(g("#kNm")!=null)k.nm=g("#kNm");if(g("#kEan")!=null)k.ean=g("#kEan");if(g("#kCena")!=null)k.cena=g("#kCena");if(g("#kCenaB")!=null&&!k.same)k.cenab=g("#kCenaB");
+    S.kScan=true;kartaRender();if(S.cam)render();else camStart();toast("Namiřte kameru na čárový kód");return}
 },true);
 /* „Stejná jako v obchodě“: e-shopová cena kopíruje PC-A */
 function kSync(){const k=S.kedit;if(!k)return;const v=id=>{const el=$("#"+id);return el?el.value:null};
