@@ -695,7 +695,8 @@ function viewScan(){
 }
 const fmtKc=n=>Number(n).toLocaleString("cs-CZ",{minimumFractionDigits:0,maximumFractionDigits:2})+" Kč";
 function catInfo(r,withStav){if(!r)return "";const u=r[4]?" "+r[4]:"";
-  return (withStav?` · v Cézaru ${fmt(+r[3]||0)}${u}`:(u?" · "+r[4]:""))+(r[5]!==""&&r[5]!=null&&+r[5]>0?" · "+fmtKc(r[5]):"")}
+  return (withStav?` · v Cézaru ${fmt(+r[3]||0)}${u}`:(u?" · "+r[4]:""))+(r[5]!==""&&r[5]!=null&&+r[5]>0?" · "+fmtKc(r[5]):"")
+    +(r.length>8&&+r[8]>0&&smiCenu()?" · e-shop "+fmtKc(r[8]):"")}   /* cena v e-shopu (PC-B) jen pro ty, kdo smí měnit ceny */
 /* dodavatel z Cézaru → dodavatel ze seznamu Dodavatelé (podle shody slov v názvu) */
 /* odhad dodavatele: naposledy objednáno u… (ne „Nezařazeno“), jinak dodavatel z karty v Cézaru */
 function supGuess(c){const m=S.ord.map[c];return (m&&m!=="Nezařazeno"?m:"")||supFromCezar(itemRow(c))||""}
@@ -826,6 +827,7 @@ function sklCard(cis){
     <div class="sklgrid">
       <div><small>Skladem (Cézar)</small><b class="${n>0?"pos":"neg"}">${fmt(n)} ${esc(u)}</b></div>
       <div><small>Cena s DPH</small><b>${r[5]!==""&&r[5]!=null&&+r[5]>0?esc(fmtKc(r[5])):"–"}</b></div>
+      ${smiCenu()&&r.length>8?`<div><small>Cena v e-shopu s DPH</small><b>${+r[8]>0?esc(fmtKc(r[8])):"–"}</b></div>`:""}
       <div><small>Číslo zboží</small><b class="code">${esc(r[2])}</b></div>
       <div><small>Čárový kód</small><b class="code">${r[1]?esc(r[1]):"–"}</b></div>
       ${r[6]?`<div style="grid-column:1/-1"><small>Dodavatel</small><b>${esc(r[6])}</b></div>`:""}
