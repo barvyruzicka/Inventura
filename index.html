@@ -644,7 +644,7 @@ function render(){
     :ord?[["add","Zapsat"],["list","Seznam"+(ordCount("Zapsáno")?` (${ordCount("Zapsáno")})`:"")]].map(([v,l])=>`<button type="button" data-oview="${v}" aria-current="${S.oview===v?"page":"false"}">${l}</button>`).join("")
     :dod?[["new","Nový dodák"+(dlDraft().items.length?` (${dlDraft().items.length})`:"")],["list","Seznam"+(dlOpenCount()?` (${dlOpenCount()})`:"")]].map(([v,l])=>`<button type="button" data-dview="${v}" aria-current="${S.dview===v&&!S.dprint?"page":"false"}">${l}</button>`).join(""):"";
   $("#areas").innerHTML=AREAS.map(a=>`<button type="button" data-area="${a.id}" aria-pressed="${a.id===S.area}"><i style="background:var(${a.c})"></i>${a.label}</button>`).join("");
-  $("#cambox").hidden=!(S.cam&&(S.kScan||(S.view==="scan"&&inv)||(S.oview==="add"&&ord)||(dod&&S.dview==="new"&&!S.dprint&&S.dstep!=="finish"&&dlDraft().odb)||skl||(lab&&labIsP())));
+  $("#cambox").hidden=!(S.cam&&(S.kScan||(S.view==="scan"&&inv)||(S.oview==="add"&&ord)||(dod&&S.dview==="new"&&!S.dprint&&S.dstep!=="finish"&&dlDraft().odb)||skl||lab));
   renderStatus();
   const ae=document.activeElement, keep=ae&&ae.id; let sel=null; try{sel=keep&&ae.selectionStart}catch(e){}
   const vals={}, prevCard=S.renderedCard;
@@ -2786,6 +2786,7 @@ function viewLab(){
       <div class="chips">${LAB_TYPES.map(t=>`<button type="button" class="chip" data-labtype="${t.id}" aria-pressed="${L.type===t.id}">${esc(t.name)}</button>`).join("")}</div>
       <p class="hint" style="margin:0">${esc(LAB_TYPES.find(t=>t.id===L.type).desc)}</p></section>
     <section class="panel"><h2>Přidat zboží</h2>
+      ${S.cam?"":`<button class="btn primary" type="button" id="camStart">Skenovat kamerou (každý kód = 1 štítek)</button>`}
       <form class="scanrow" id="labForm" autocomplete="off"><input type="search" id="labq" placeholder="Název, číslo zboží nebo EAN (i čtečkou)" value="${esc(L.q)}" enterkeyhint="search"><button class="btn" type="submit">Přidat</button></form>
       <div id="labRes">${labResHtml()}</div>
       ${L.paste?`<div class="labpaste"><textarea id="labPaste" rows="6" placeholder="Vložte sem export z Cézaru (Tisk/Mail → Export do clipboardu) nebo řádky: číslo zboží ; název ; počet"></textarea>
