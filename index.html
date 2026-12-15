@@ -1547,7 +1547,7 @@ function viewDlList(){
     ${dlCzInfo()}
     ${bez.length?`<div class="warnbox">Bez IČ odběratele – do Cézaru je zapište ručně (CSV u dodáku): <b>${bez.map(esc).join(", ")}</b></div>`:""}
     ${S.dfilt==="fak"?`<p class="hint" style="margin:0">Nevyfakturované dodáky podle firem (počet v závorce = firmy). U firmy si stáhněte <b>PDF dodáků s podpisy</b> jako přílohu k faktuře a po vyfakturování dejte <b>Vyfakturováno</b>.</p>`:""}
-    ${S.dfilt==="vyf"?`<p class="hint" style="margin:0">Vyfakturované dodáky s číslem faktury z Cézaru (označují se samy zhruba každých 10 minut).</p>`:""}
+    ${S.dfilt==="vyf"?`<p class="hint" style="margin:0">Vyfakturované dodáky s číslem faktury z Cézaru (označují se samy zhruba každých 10 minut). U firmy si můžete stáhnout <b>PDF dodáků s podpisy k dané faktuře</b>.</p>`:""}
     ${S.dfilt==="fir"?`<p class="hint" style="margin:0">Výdeje pro vlastní potřebu firmy (BL Růžička) s účelem – nefakturují se. Za posledních 90 dní, starší najdete pod „Vše“.</p>`:""}
     ${S.dfilt==="vse"?`<input type="search" id="dlq" placeholder="Hledat: číslo DL, firma, kdo převzal…" value="${esc(S.dlq)}" aria-label="Hledat dodák" autocomplete="off"><p class="hint" style="margin:0">${S.dl.all?"Celá historie dodáků.":"Načítám celou historii…"}</p>`:""}</section>`;
   if(!S.dl.loaded)return h+`<section class="panel"><p class="hint" style="margin:0">Načítám dodací listy…</p></section>`;
@@ -1559,6 +1559,8 @@ function viewDlList(){
     const op=!!dq||S.dopen.has(k)||keys.length===1;
     h+=`<section class="panel"><button type="button" class="ohead ohbtn" data-dtog="${esc(k)}" aria-expanded="${op}"><h3>${esc(nm)}</h3><span class="row" style="gap:6px"><span class="stag">${gs.length} DL · ${nItems} pol.</span><span class="chev">${op?"▾":"▸"}</span></span></button>
       ${op&&S.dfilt==="fak"?(()=>{const cs=gs.map(g=>g[0][1]),key=k;return `<div class="oacts"><button class="btn primary" type="button" data-dlpdf="${esc(key)}"${S.dlPdfBusy?" disabled":""}>${S.dlPdfBusy===key?"Připravuji PDF…":`PDF dodáků s podpisy (${cs.length})`}</button><button class="btn" type="button" data-dlfak="${esc(key)}">${S.dconf==="fak|"+key?`Opravdu? Označit ${cs.length} dodáků jako vyfakturované`:`Vyfakturováno (${cs.length})`}</button></div>`})():""}
+      ${op&&(S.dfilt==="vyf"||S.dfilt==="vse")?(()=>{const fm=new Map();gs.forEach(g=>{const f=String(g[0][18]||"");if(f)fm.set(f,(fm.get(f)||0)+1)});
+        return fm.size?`<div class="oacts">${[...fm].sort((a,b)=>b[0].localeCompare(a[0],"cs",{numeric:true})).map(([f,n])=>{const key=k+"|"+f;return `<button class="btn" type="button" data-dlpdffak="${esc(key)}"${S.dlPdfBusy?" disabled":""}>${S.dlPdfBusy===key?"Připravuji PDF…":`PDF dodáků k faktuře ${esc(f)} (${n})`}</button>`}).join("")}</div>`:""})():""}
       ${op?`<div class="list">${gs.map(dlRowHtml).join("")}</div>`:""}</section>`;
   }
   return h;
@@ -1615,10 +1617,12 @@ function dlAction(act,c){
   if(act==="Vyfakturováno"||act==="Vystaveno")dlSet([c],act,act==="Vyfakturováno"?`${c} vyfakturován`:`${c} vrácen mezi nevyfakturované`);
 }
 /* Všechny nevyfakturované dodáky jedné firmy do jednoho PDF (s podpisem, jménem převzal a razítkem) – příloha k faktuře */
-async function dlPdfFirma(odb){
-  const cs=dlGroups(S.dl.rows.filter(r=>r[4]===odb&&r[14]==="Vystaveno")).sort((a,b)=>a[0][2]-b[0][2]).map(g=>g[0][1]);
+/* fak = číslo faktury z Cézaru → dodáky už vyfakturované touto fakturou (dodatečně k odeslané faktuře) */
+async function dlPdfFirma(odb,fak){
+  const cs=dlGroups(S.dl.rows.filter(r=>r[4]===odb&&(fak?r[14]==="Vyfakturováno"&&String(r[18]||"")===fak:r[14]==="Vystaveno"))).sort((a,b)=>a[0][2]-b[0][2]).map(g=>g[0][1]);
+  const busy=fak?odb+"|"+fak:odb;
   if(!cs.length||S.dlPdfBusy)return;
-  S.dlPdfBusy=odb;render();
+  S.dlPdfBusy=busy;render();
   try{
     loadRazitko();for(let i=0;i<60&&S.razLoad;i++)await new Promise(r=>setTimeout(r,250));
     await loadLib(JSPDF_URL);
@@ -1631,7 +1635,7 @@ async function dlPdfFirma(odb){
       pages.forEach(cv=>{if(!first)pdf.addPage();first=false;pdf.addImage(cv.toDataURL("image/jpeg",0.9),"JPEG",0,0,210,297)});
     }
     const nm=(S.dl.rows.find(r=>r[4]===odb)||[])[5]||odb;
-    const f=new File([pdf.output("blob")],`Dodaci-listy-${nm.replace(/[^\p{L}\p{N}]+/gu,"-").replace(/^-|-$/g,"").slice(0,40)}-${new Date().toISOString().slice(0,10)}.pdf`,{type:"application/pdf"});
+    const f=new File([pdf.output("blob")],`Dodaci-listy-${nm.replace(/[^\p{L}\p{N}]+/gu,"-").replace(/^-|-$/g,"").slice(0,40)}-${fak?"faktura-"+String(fak).replace(/[^\p{L}\p{N}-]+/gu,"-"):new Date().toISOString().slice(0,10)}.pdf`,{type:"application/pdf"});
     if(IOS&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:"Dodací listy "+nm})}catch(e){}}else downloadFile(f);
     if(bez.length)toast(`Hotovo. Bez podpisu: ${bez.join(", ")}`);
   }catch(e){toast("PDF se nepodařilo připravit – zkontrolujte internet")}
@@ -2991,6 +2995,7 @@ document.addEventListener("click",async e=>{
   if(b.dataset.dsel){S.dsel=S.dsel===b.dataset.dsel?null:b.dataset.dsel;S.dconf=null;render();return}
   if(b.dataset.dlact){dlAction(b.dataset.dlact,b.dataset.c);return}
   if(b.dataset.dlpdf){dlPdfFirma(b.dataset.dlpdf);return}
+  if(b.dataset.dlpdffak){const i=b.dataset.dlpdffak.lastIndexOf("|");dlPdfFirma(b.dataset.dlpdffak.slice(0,i),b.dataset.dlpdffak.slice(i+1));return}
   if(b.dataset.dlfak){const k=b.dataset.dlfak;if(S.dconf!=="fak|"+k){S.dconf="fak|"+k;render();return}
     const cs=[...new Set(S.dl.rows.filter(r=>r[4]===k&&r[14]==="Vystaveno").map(r=>r[1]))];dlSet(cs,"Vyfakturováno",`Vyfakturováno: ${cs.length} dodáků`);return}
   if(b.dataset.dprint){if(S.cam)camStop();S.dprint=b.dataset.dprint;render();window.scrollTo(0,0);return}
