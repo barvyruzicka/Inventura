@@ -1540,6 +1540,8 @@ function viewDlList(){
   if(!F[S.dfilt])S.dfilt="wait";
   let rows=S.dl.rows.filter(F[S.dfilt]);
   const dq=S.dfilt==="vse"?norm(S.dlq):"";
+  /* Vše: období od–do (datum dodáku) */
+  if(S.dfilt==="vse"&&(S.dlOd||S.dlDo)){const od=S.dlOd?new Date(S.dlOd+"T00:00:00").getTime():0,dd=S.dlDo?new Date(S.dlDo+"T23:59:59").getTime():Infinity;rows=rows.filter(r=>{const t=+r[2]||new Date(r[2]).getTime();return t>=od&&t<=dd})}
   if(dq){const ws=dq.split(/\s+/);const hit=new Set(rows.filter(r=>{const t=norm(r[1]+" "+r[5]+" "+r[6]+" "+r[12]+" "+r[13]+" "+r[3]);return ws.every(w=>t.includes(w))}).map(r=>r[1]));rows=rows.filter(r=>hit.has(r[1]))}
   const nW=dlOpenCount(), nF=new Set(S.dl.rows.filter(dlFak).map(r=>r[4])).size, nC=new Set(S.dl.rows.filter(dlNasi).map(r=>r[1])).size;
   const bez=[...new Set(S.dl.rows.filter(r=>r[17]==="bez IČ").map(r=>r[1]))];
@@ -1549,7 +1551,9 @@ function viewDlList(){
     ${S.dfilt==="fak"?`<p class="hint" style="margin:0">Nevyfakturované dodáky podle firem (počet v závorce = firmy). U firmy si stáhněte <b>PDF dodáků s podpisy</b> jako přílohu k faktuře a po vyfakturování dejte <b>Vyfakturováno</b>.</p>`:""}
     ${S.dfilt==="vyf"?`<p class="hint" style="margin:0">Vyfakturované dodáky s číslem faktury z Cézaru (označují se samy zhruba každých 10 minut). U firmy si můžete stáhnout <b>PDF dodáků s podpisy k dané faktuře</b>.</p>`:""}
     ${S.dfilt==="fir"?`<p class="hint" style="margin:0">Výdeje pro vlastní potřebu firmy (BL Růžička) s účelem – nefakturují se. Za posledních 90 dní, starší najdete pod „Vše“.</p>`:""}
-    ${S.dfilt==="vse"?`<input type="search" id="dlq" placeholder="Hledat: číslo DL, firma, kdo převzal…" value="${esc(S.dlq)}" aria-label="Hledat dodák" autocomplete="off"><p class="hint" style="margin:0">${S.dl.all?"Celá historie dodáků.":"Načítám celou historii…"}</p>`:""}</section>`;
+    ${S.dfilt==="vse"?`<input type="search" id="dlq" placeholder="Hledat: číslo DL, firma, kdo převzal…" value="${esc(S.dlq)}" aria-label="Hledat dodák" autocomplete="off">
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><label class="hint" style="display:flex;gap:6px;align-items:center">Od <input type="date" id="dlOd" value="${esc(S.dlOd||"")}"></label><label class="hint" style="display:flex;gap:6px;align-items:center">Do <input type="date" id="dlDo" value="${esc(S.dlDo||"")}"></label>${S.dlOd||S.dlDo?`<button type="button" class="linkbtn" id="dlOdDoX">zrušit období</button>`:""}</div>
+    <p class="hint" style="margin:0">U firmy pak tlačítko <b>PDF dodáků s podpisy</b> stáhne v jednom souboru všechny její dodáky, které jsou právě vidět (podle období a hledání).</p><p class="hint" style="margin:0">${S.dl.all?"Celá historie dodáků.":"Načítám celou historii…"}</p>`:""}</section>`;
   if(!S.dl.loaded)return h+`<section class="panel"><p class="hint" style="margin:0">Načítám dodací listy…</p></section>`;
   const byOdb=new Map();dlGroups(rows).forEach(g=>{const k=g[0][4];if(!byOdb.has(k))byOdb.set(k,[]);byOdb.get(k).push(g)});
   const keys=[...byOdb.keys()].sort((a,b)=>(byOdb.get(a)[0][0][5]||"").localeCompare(byOdb.get(b)[0][0][5]||"","cs"));
@@ -1559,9 +1563,9 @@ function viewDlList(){
     const op=!!dq||S.dopen.has(k)||keys.length===1;
     h+=`<section class="panel"><button type="button" class="ohead ohbtn" data-dtog="${esc(k)}" aria-expanded="${op}"><h3>${esc(nm)}</h3><span class="row" style="gap:6px"><span class="stag">${gs.length} DL · ${nItems} pol.</span><span class="chev">${op?"▾":"▸"}</span></span></button>
       ${op&&S.dfilt==="fak"?(()=>{const cs=gs.map(g=>g[0][1]),key=k;return `<div class="oacts"><button class="btn primary" type="button" data-dlpdf="${esc(key)}"${S.dlPdfBusy?" disabled":""}>${S.dlPdfBusy===key?"Připravuji PDF…":`PDF dodáků s podpisy (${cs.length})`}</button><button class="btn" type="button" data-dlfak="${esc(key)}">${S.dconf==="fak|"+key?`Opravdu? Označit ${cs.length} dodáků jako vyfakturované`:`Vyfakturováno (${cs.length})`}</button></div>`})():""}
-      ${op&&(S.dfilt==="vyf"||S.dfilt==="vse")?(()=>{const fm=new Map();gs.forEach(g=>{const f=String(g[0][18]||"");if(f)fm.set(f,(fm.get(f)||0)+1)});
+      ${op&&(S.dfilt==="vyf"||S.dfilt==="vse")?(()=>{const fm=new Map(),fs=new Set(gs.map(g=>String(g[0][18]||"")).filter(Boolean));dlGroups(S.dl.rows.filter(r=>r[4]===k&&r[14]==="Vyfakturováno")).forEach(g=>{const f=String(g[0][18]||"");if(fs.has(f))fm.set(f,(fm.get(f)||0)+1)});
         const csAll=gs.filter(g=>g[0][14]!=="Zrušeno").map(g=>g[0][1]),keyAll=k+"|*";
-        const allBtn=S.dfilt==="vse"&&csAll.length?`<button class="btn primary" type="button" data-dlpdffak="${esc(keyAll)}" data-cs="${esc(csAll.join(","))}"${S.dlPdfBusy?" disabled":""}>${S.dlPdfBusy===keyAll?"Připravuji PDF…":`PDF všech dodáků s podpisy (${csAll.length})`}</button>`:"";
+        const allBtn=S.dfilt==="vse"&&csAll.length?`<button class="btn primary" type="button" data-dlpdffak="${esc(keyAll)}" data-cs="${esc(csAll.join(","))}"${S.dlPdfBusy?" disabled":""}>${S.dlPdfBusy===keyAll?"Připravuji PDF…":`PDF dodáků s podpisy (${csAll.length})`}</button>`:"";
         return fm.size||allBtn?`<div class="oacts">${allBtn}${[...fm].sort((a,b)=>b[0].localeCompare(a[0],"cs",{numeric:true})).map(([f,n])=>{const key=k+"|"+f;return `<button class="btn" type="button" data-dlpdffak="${esc(key)}"${S.dlPdfBusy?" disabled":""}>${S.dlPdfBusy===key?"Připravuji PDF…":`PDF dodáků k faktuře ${esc(f)} (${n})`}</button>`}).join("")}</div>`:""})():""}
       ${op?`<div class="list">${gs.map(dlRowHtml).join("")}</div>`:""}</section>`;
   }
@@ -1639,7 +1643,7 @@ async function dlPdfFirma(odb,fak,vse){
       pages.forEach(cv=>{if(!first)pdf.addPage();first=false;pdf.addImage(cv.toDataURL("image/jpeg",0.9),"JPEG",0,0,210,297)});
     }
     const nm=(S.dl.rows.find(r=>r[4]===odb)||[])[5]||odb;
-    const f=new File([pdf.output("blob")],`Dodaci-listy-${nm.replace(/[^\p{L}\p{N}]+/gu,"-").replace(/^-|-$/g,"").slice(0,40)}-${fak&&fak!=="*"?"faktura-"+String(fak).replace(/[^\p{L}\p{N}-]+/gu,"-"):fak==="*"?"vsechny-"+new Date().toISOString().slice(0,10):new Date().toISOString().slice(0,10)}.pdf`,{type:"application/pdf"});
+    const f=new File([pdf.output("blob")],`Dodaci-listy-${nm.replace(/[^\p{L}\p{N}]+/gu,"-").replace(/^-|-$/g,"").slice(0,40)}-${fak&&fak!=="*"?"faktura-"+String(fak).replace(/[^\p{L}\p{N}-]+/gu,"-"):fak==="*"?(S.dlOd||S.dlDo?(S.dlOd||"")+"_az_"+(S.dlDo||""):"vsechny-"+new Date().toISOString().slice(0,10)):new Date().toISOString().slice(0,10)}.pdf`,{type:"application/pdf"});
     if(IOS&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:"Dodací listy "+nm})}catch(e){}}else downloadFile(f);
     if(bez.length)toast(`Hotovo. Bez podpisu: ${bez.join(", ")}`);
   }catch(e){toast("PDF se nepodařilo připravit – zkontrolujte internet")}
@@ -1964,6 +1968,7 @@ function fakDownload(fi){
   if(b.pairs.length)ordPost({a:"fak_save",sup:f.sup,pairs:b.pairs}).then(()=>b.pairs.forEach(([n,c])=>{(S.fak.map[f.sup]=S.fak.map[f.sup]||{})[fakKey(n)]=c})).catch(()=>{});
 }
 document.addEventListener("change",e=>{if(e.target.id==="fakFile"){fakFiles([...e.target.files]);e.target.value=""}});
+document.addEventListener("change",e=>{if(e.target.id==="dlOd"||e.target.id==="dlDo"){S[e.target.id]=e.target.value||"";render()}});
 /* v Chromu na PC otevřít výběr souboru rovnou ve Stažených (jinde běžný výběr) */
 document.addEventListener("click",async e=>{
   if(e.target.id==="fakFile"||!e.target.closest("#fakDrop")||!window.showOpenFilePicker)return;
@@ -3023,6 +3028,7 @@ document.addEventListener("click",async e=>{
     case "delBtn":{const m=myQ(S.current);if(!m)break;if(S.confirmDel!==S.current){S.confirmDel=S.current;b.textContent="Opravdu smazat? Klepněte znovu";setTimeout(()=>{if(S.confirmDel){S.confirmDel=null;const x=$("#delBtn");if(x)x.textContent="Smazat můj počet ("+fmt(myQ(S.current))+")"}},4000);break}
       S.confirmDel=null;setQ(S.current,0);toast("Smazáno: "+itemName(S.current));afterSave();break}
     case "exportBtn":exportXlsx();break;
+    case "dlOdDoX":S.dlOd="";S.dlDo="";render();break;
     case "vadd":{ovarsSync();const last=S.ovars[S.ovars.length-1];S.ovars.push({id:null,note:"",qty:"1",unit:last?last.unit:"ks",del:false});render();requestAnimationFrame(()=>{const el=document.querySelector(`[data-vn="${S.ovars.length-1}"]`);if(el)el.focus()});break}
     case "ochange":ovarsSync();S.ochange=true;render();break;
     case "omToggle":S.omulti=!S.omulti;render();break;
