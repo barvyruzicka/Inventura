@@ -131,7 +131,8 @@
       var f = md.querySelector('form'); if (!f) throw new Error('nenašel jsem formulář nové objednávky');
       var fd = new FormData();
       [].slice.call(f.elements).forEach(function (e) {
-        if (!e.name || e.type === 'file' || e.type === 'button') return;
+        if (!e.name || e.type === 'button') return;
+        if (e.type === 'file') { fd.append(e.name, new Blob([]), ''); return; }
         if (e.type === 'submit') { if (/NewCart/i.test(e.value)) fd.append(e.name, e.value); return; }
         var v = e.value;
         if (e.name === 'Name') v = NAME;
@@ -139,7 +140,8 @@
         fd.append(e.name, v);
       });
       if (!fd.get('Name')) fd.append('Name', NAME);
-      var act = f.getAttribute('action'); if (!act) act = url;
+      /* prázdný action = formulář z okna se odesílá na stránku katalogu (ne na adresu okna) – změna HET 12/2026 */
+      var act = f.getAttribute('action'); if (!act) act = '/katalog/vsechno-zbozi/';
       return fetch(act, { method: 'POST', body: fd, credentials: 'same-origin' });
     });
   };
