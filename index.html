@@ -2431,7 +2431,7 @@ const LABP=(()=>{
       const mx=x+p+qs+1.6;
       const cena=it.cena>0?(Number.isInteger(+it.cena)?fmtKc(it.cena):fmtKc2(it.cena)):"cena chybí";
       const bal=it.balTxt||"";let bw=bal?mm(bal,true,10):0;
-      if(ex){ /* Střední: dominantní cena uprostřed mezi QR a pravým okrajem, balení a měrná cena malým řádkem pod ní */
+      { /* jednotný vzhled (16. 12. 2026): dominantní cena uprostřed mezi QR a pravým okrajem, balení a měrná cena malým řádkem pod ní */
         const rw=R-mx,cx2=mx+rw/2,sm=[bal,it.jcs||""].filter(Boolean).join(" · ");let sp=8.5;while(sp>5&&mm(sm,false,sp)>rw)sp-=0.25;
         const sy=y+Hc-1.9,dv=y+16.6+ex*0.6,hMax=sy-sp*0.3528-1.6-(dv+1.6);
         let cp=44;while(cp>12&&(mm(cena,true,cp)>rw||cp*0.3528*0.74>hMax))cp-=0.5;
@@ -2520,9 +2520,9 @@ const LABM=(()=>{
   const cv=document.createElement("canvas").getContext("2d");
   const mm=(t,pt)=>{cv.font='700 100px '+NF;return cv.measureText(t).width/100*pt*0.35278};
   const cut=(t,pt,w)=>{if(mm(t,pt)<=w)return t;while(t.length&&mm(t+"…",pt)>w)t=t.slice(0,-1);return t+"…"};
-  function wrap(name,maxW,maxH){
+  function wrap(name,maxW,maxH,maxPt){
     const w=String(name||"").trim().split(/\s+/).filter(Boolean);
-    for(let pt=18;pt>=5.5;pt-=0.5){   /* název co největší, podle délky se zmenší */
+    for(let pt=maxPt||18;pt>=5.5;pt-=0.5){   /* název co největší, podle délky se zmenší */
       const L=pt*0.3528,step=L*0.98,maxL=Math.max(1,Math.floor((maxH-L*0.9)/step)+1);
       const lines=[];let cur="",ok=true;
       for(const x of w){const t=cur?cur+" "+x:x;if(mm(t,pt)<=maxW)cur=t;else{if(!cur){ok=false;break}lines.push(cur);cur=x;if(mm(cur,pt)>maxW){ok=false;break}}}
@@ -2546,14 +2546,15 @@ const LABM=(()=>{
       if(m){const n=m.length,s=qs/n;for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(m[r][c])ops.push({t:"r",x:qx+c*s,y:qy+r*s,w:s+0.02,h:s+0.02})}
       const tx=qx+qs+1.2,tw=x+G.w-1-tx;
       let ct="",cp=0,jt="",jp=0;
-      if(cena&&it.cena>0){ct=Number.isInteger(+it.cena)?fmtKc(it.cena):fmtKc2(it.cena);cp=13;while(cp>6&&mm(ct,cp)>tw)cp-=0.5;ct=cut(ct,cp,tw)}
+      if(cena&&it.cena>0){ct=Number.isInteger(+it.cena)?fmtKc(it.cena):fmtKc2(it.cena);cp=17;while(cp>6&&mm(ct,cp)>tw)cp-=0.5;ct=cut(ct,cp,tw)}
       /* malé balení v g / ml místo 0,04 kg */
       const balS=String(it.bal||"").replace(/^(\d+(?:[.,]\d+)?)\s*(kg|l)$/i,(m0,v,u)=>{const n=parseFloat(v.replace(",","."));return n<1?String(Math.round(n*1000*10)/10).replace(".",",")+" "+(u.toLowerCase()==="kg"?"g":"ml"):m0});
       jt=[balS,ct?it.jcs||"":""].filter(Boolean).join(" · ");
       if(jt){jp=6.5;while(jp>4&&mm(jt,jp)>tw)jp-=0.25;jt=cut(jt,jp,tw)}
       const jy=y+G.h-1.0,py=jt?jy-jp*0.3528-0.5:y+G.h-1.4;
       const top=y+1.2,bot=ct?py-cp*0.3528*0.78-0.6:y+G.h-1.0;
-      const nm=wrap(it.n,tw,bot-top),L=nm.pt*0.3528,bh=L*0.9+(nm.lines.length-1)*L*0.98,b0=top+(bot-top-bh)/2+L*0.74;
+      const nm=wrap(it.n,tw,bot-top,ct?Math.min(18,cp-1.5):18),L=nm.pt*0.3528,bh=L*0.9+(nm.lines.length-1)*L*0.98,b0=top+(bot-top-bh)/2+L*0.74;
+      if(ct)ops.push({t:"l",x1:tx,y1:bot+0.35,x2:tx+tw,y2:bot+0.35,dark:true});
       nm.lines.forEach((ln,i)=>ops.push({t:"t",x:tx+tw/2,y:b0+i*L*0.98,s:ln,size:nm.pt,bold:true,a:"middle"}));
       if(ct)ops.push({t:"t",x:tx+tw/2,y:py,s:ct,size:cp,bold:true,a:"middle"});
       if(jt)ops.push({t:"t",x:tx+tw/2,y:jy,s:jt,size:jp,bold:true,a:"middle"});
@@ -2563,7 +2564,7 @@ const LABM=(()=>{
   function svg(slots,{preview,cena,micro}){
     let s=preview?'<svg viewBox="0 0 210 297" xmlns="http://www.w3.org/2000/svg"><rect width="210" height="297" fill="#fff"/>':'<svg viewBox="0 0 210 297" width="210mm" height="297mm" xmlns="http://www.w3.org/2000/svg">';
     const ops=layout(slots,cena,micro);
-    ops.forEach(o=>{if(o.t==="l")s+=`<line x1="${o.x1}" y1="${o.y1}" x2="${o.x2}" y2="${o.y2}" stroke="#b0b0b0" stroke-width=".15"/>`});
+    ops.forEach(o=>{if(o.t==="l")s+=`<line x1="${o.x1}" y1="${o.y1}" x2="${o.x2}" y2="${o.y2}" stroke="${o.dark?"#555":"#b0b0b0"}" stroke-width="${o.dark?".2":".15"}"/>`});
     ops.forEach(o=>{
       if(o.t==="r")s+=`<rect x="${o.x.toFixed(3)}" y="${o.y.toFixed(3)}" width="${o.w.toFixed(3)}" height="${o.h.toFixed(3)}" fill="#000"/>`;
       else if(o.t==="t")s+=`<text x="${o.x.toFixed(3)}" y="${o.y.toFixed(3)}" font-family='${NF}' font-weight="700" font-size="${(o.size*0.35278).toFixed(3)}" text-anchor="${o.a||"middle"}" fill="#000">${esc(o.s)}</text>`;
