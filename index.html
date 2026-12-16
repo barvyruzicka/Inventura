@@ -570,7 +570,7 @@ function onCamCode(code){
   if(S.kScan&&S.kedit){S.kedit.ean=fixScanner(code);S.kScan=false;camStop();kartaRender();toast("Kód načten: "+S.kedit.ean);return}
   const hits=lookupCode(code);
   if(S.module==="stitky"){
-    if(hits.length===1){const r=S.catalog[hits[0]];labAdd(r[2],r[0]);const n=labIsP()?((S.lab.pq.find(x=>x[0]===r[2])||[])[1]||1):((S.lab.items.find(x=>x.cis===r[2])||{}).q||1);setCamText(`+1 · ${r[0]} (celkem ${fmt(n)})`);labRefreshP()}
+    if(hits.length===1){const r=S.catalog[hits[0]];labAdd(r[2],r[0]);const n=((S.lab.pq||[]).find(x=>x[0]===r[2])||[])[1]||1;setCamText(`+1 · ${r[0]} (celkem ${fmt(n)})`);labRefreshP()}
     else setCamText(hits.length?"Kód má víc položek – najděte zboží podle názvu":"Kód "+code+" není v seznamu");
     return;
   }
@@ -837,7 +837,7 @@ function sklCard(cis){
     ${S.ord.loaded?(open.length?`<div class="warnbox">${open.map(o=>`${o[10]==="Zapsáno"?"Zapsáno k objednání":"Objednáno"} u <b>${esc(o[3])}</b>: ${fmt(o[7])} ${esc(o[8])}${o[9]?" ("+esc(o[9])+")":""} · ${esc(o[2])} ${dmy(o[1])}`).join("<br>")}</div>`:`<p class="hint" style="margin:0">V objednávkách teď není.</p>`):""}
     <button class="btn" type="button" data-sklobj="${esc(cis)}">Zapsat do objednávky…</button>
     ${(()=>{const d=dlDraft(),live=d.odb&&(d.items.length||d.oprava);return `<button class="btn" type="button" data-skldl="${esc(cis)}">${live?`Na dodací list pro ${esc(d.odbN||d.odb)}`:"Na dodací list…"}</button>`})()}
-    ${(()=>{const n=labInTypes(cis).filter(x=>x.q).map(x=>x.t.name+" "+fmt(x.q));return `<button class="btn" type="button" data-skllabgo="${esc(cis)}">Tisk štítku…${n.length?` <span class="hint">(v tisku: ${esc(n.join(", "))})</span>`:""}</button>`})()}
+    ${(()=>{const x=(S.lab.pq||[]).find(y=>y[0]===cis);return `<button class="btn" type="button" data-skllabgo="${esc(cis)}">Přidat do tisku štítků${x?` <span class="hint">(v seznamu už ${fmt(x[1])})</span>`:""}</button>`})()}
     ${S.cam?`<button class="btn primary" type="button" id="resume">Skenovat další</button>`:""}
   </section>`;
 }
@@ -2285,10 +2285,10 @@ function exportCsv(){
 /* ================= ŠTÍTKY ================= */
 /* Typy štítků: zatím regálový štítek na A4 samolepku dělenou na 4 díly (10,5 × 14,85 cm),
    4 × 12 štítků po 52,5 × 24,75 mm. Další typy se přidají do LAB_TYPES. */
-const LAB_TYPES=[{id:"prodejna",name:"Standard 6 cm (s cenou)",desc:"Obyčejný papír A4 · 24 štítků 60 × 33 mm · QR kód, název, číslo zboží, MJ, cena s DPH a cena za jednotku · seznam je společný pro všechny (telefon i PC)"},
-  {id:"stredni",name:"Střední 4,5 cm (s cenou)",desc:"Obyčejný papír A4 · 28 štítků 45 × 38 mm k vystřižení (např. regál s tmely) · stejný obsah jako Standard, jen menší · seznam jen v tomto zařízení"},
-  {id:"mini",name:"Mini 3 cm (s QR)",desc:"Obyčejný papír A4 · 78 štítků 30 × 20 mm k vystřižení · QR kód s číslem zboží (na pokladně se načte), krátký název a cena · seznam jen v tomto zařízení"},
-  {id:"regal",name:"Sklad – samolepicí",desc:"Samolepka A4 dělená na 4 díly · 48 štítků 52,5 × 24,75 mm · číslo zboží, název, QR kód a velikost balení (bez ceny) · seznam jen v tomto zařízení"}];
+const LAB_TYPES=[{id:"prodejna",name:"Standard 6 cm (s cenou)",desc:"Obyčejný papír A4 · 24 štítků 60 × 33 mm · QR kód, název, číslo zboží, MJ, cena s DPH a cena za jednotku"},
+  {id:"stredni",name:"Střední 4,5 cm (s cenou)",desc:"Obyčejný papír A4 · 28 štítků 45 × 38 mm k vystřižení (např. regál s tmely) · stejný obsah jako Standard, jen menší"},
+  {id:"mini",name:"Mini 3 cm (s QR)",desc:"Obyčejný papír A4 · 78 štítků 30 × 20 mm k vystřižení · QR kód s číslem zboží (na pokladně se načte), krátký název a cena"},
+  {id:"regal",name:"Sklad – samolepicí",desc:"Samolepka A4 dělená na 4 díly · 48 štítků 52,5 × 24,75 mm · číslo zboží, název, QR kód a velikost balení (bez ceny)"}];
 const LAB=(()=>{
   const C128=["212222", "222122", "222221", "121223", "121322", "131222", "122213", "122312", "132212", "221213", "221312", "231212", "112232", "122132", "122231", "113222", "123122", "123221", "223211", "221132", "221231", "213212", "223112", "312131", "311222", "321122", "321221", "312212", "322112", "322211", "212123", "212321", "232121", "111323", "131123", "131321", "112313", "132113", "132311", "211313", "231113", "231311", "112133", "112331", "132131", "113123", "113321", "133121", "313121", "211331", "231131", "213113", "213311", "213131", "311123", "311321", "331121", "312113", "312311", "332111", "314111", "221411", "431111", "111224", "111422", "121124", "121421", "141122", "141221", "112214", "112412", "122114", "122411", "142112", "142211", "241211", "221114", "413111", "241112", "134111", "111242", "121142", "121241", "114212", "124112", "124211", "411212", "421112", "421211", "212141", "214121", "412121", "111143", "111341", "131141", "114113", "114311", "411113", "411311", "113141", "114131", "311141", "411131", "211412", "211214", "211232", "2331112"];
   const G={pageW:210,pageH:297,cols:4,rows:12,cellW:52.5,cellH:24.75,side:2,barH:10,barBottom:3,module:0.27,minModule:0.19,bwr:0.05}; /* varianta J ze zkušebního archu 20. 11. 2026 – nejlépe čitelná po tisku */
@@ -2616,7 +2616,7 @@ function labMiniJcs(cis){const p=labPInfo(cis),b=labMiniBal(cis);
   if(p.cena>0&&b&&b.v>0&&b.u==="m")return `1 m = ${fmtKc2(p.cena/b.v)}`;
   return p.jcs||""}
 /* kolik kusů daného zboží je v tisku u každého typu štítku */
-function labInTypes(cis){return LAB_TYPES.map(t=>{let q=0;if(t.id==="prodejna"){const x=(S.lab.pq||[]).find(y=>y[0]===cis);q=x?x[1]:0}else{const x=(S.lab._it[t.id]||[]).find(y=>y.cis===cis);q=x?x.q:0}return {t,q}})}
+function labInTypes(cis){const x=(S.lab.pq||[]).find(y=>y[0]===cis),q=x?x[1]:0;return LAB_TYPES.map(t=>({t,q}))}
 /* zboží poslané ze Skladu: vybrat, na jaký typ štítku ho přidat */
 function labPendHtml(){const c=S.lab.pend;if(!c)return "";const r=itemRow(c);
   return `<section class="panel" style="border-color:var(--accent)"><h2>Jaký štítek vytisknout?</h2>
@@ -2683,15 +2683,19 @@ function labOp(op){
 async function labOpFlush(){
   if(!labOpQ.length)return;
   const ops=labOpQ;labOpQ=[];
-  try{const r=await ordPost({a:"lab_op",ops});if(!labOpQ.length){S.lab.pq=r.rows||[];S.lab.pm=r.map||{};S.lab.pLoaded=true;if(S.module==="stitky"&&labIsP())labRefreshP()}}
+  try{const r=await ordPost({a:"lab_op",ops});if(!labOpQ.length){S.lab.pq=r.rows||[];S.lab.pm=r.map||{};S.lab.pLoaded=true;if(S.module==="stitky")labRefreshP()}}
   catch(e){if(e.message!=="pin"){labOpQ=ops.concat(labOpQ);toast("Seznam štítků se neuložil – zkouším znovu");clearTimeout(labOpT);labOpT=setTimeout(labOpFlush,5000)}}
 }
 async function labPLoad(){
   if(!API||!S.name||labPBusy||labOpQ.length)return;labPBusy=true;
-  try{const r=await apiMine({a:"lab"});if(r.ok&&!labOpQ.length){const ch=JSON.stringify([r.rows,r.map])!==JSON.stringify([S.lab.pq,S.lab.pm]);S.lab.pq=r.rows||[];S.lab.pm=r.map||{};const first=!S.lab.pLoaded;S.lab.pLoaded=true;
-    if(S.module==="stitky"&&labIsP()&&(ch||first)){const a=document.activeElement;if(a&&/INPUT|TEXTAREA/.test(a.tagName)&&a.closest("#main"))labRefresh();else render()}}}
+  try{const r=await apiMine({a:"lab"});if(r.ok&&!labOpQ.length){const ch=JSON.stringify([r.rows,r.map])!==JSON.stringify([S.lab.pq,S.lab.pm]);S.lab.pq=r.rows||[];S.lab.pm=r.map||{};const first=!S.lab.pLoaded;S.lab.pLoaded=true;if(first)labMigrate();
+    if(S.module==="stitky"&&(ch||first)){const a=document.activeElement;if(a&&/INPUT|TEXTAREA/.test(a.tagName)&&a.closest("#main"))labRefresh();else render()}}}
   catch(e){}finally{labPBusy=false}
 }
+/* jednorázově: dřívější seznamy jen v zařízení (Střední, Mini, Sklad) se přesunou do společného seznamu */
+function labMigrate(){if(store.get("lab.migr",false))return;store.set("lab.migr",true);let n=0;
+  for(const t of ["regal","mini","stredni"]){(S.lab._it[t]||[]).forEach(it=>{if(it.q>0&&String(it.cis||"").trim()){labPAdd(it.cis,it.q);n++}});S.lab._it[t]=[]}
+  labSave();if(n)toast(`Štítky: ${n} pol. z tohoto zařízení přesunuto do společného seznamu`,6000)}
 function labPAdd(cis,q=1){cis=String(cis||"").trim();if(!cis)return false;labOp({op:"add",cis,q});return true}
 const labDatum=()=>"";   /* datum tisku na štítku vypnuto 8. 12. 2026 (nechtějí ho) – vrátit: `tisk d. m. rrrr` */
 function labRefreshP(){const a=document.activeElement;if(a&&/INPUT|TEXTAREA/.test(a.tagName)&&a.closest("#main"))labRefresh();else render()}
@@ -2702,12 +2706,16 @@ S.lab={_it:{regal:store.get("lab.items",[]),mini:store.get("lab.mitems",[]),stre
 const labSave=()=>{store.set("lab.items",S.lab._it.regal);store.set("lab.names",S.lab._nm.regal);store.set("lab.mitems",S.lab._it.mini);store.set("lab.mnames",S.lab._nm.mini);store.set("lab.sitems",S.lab._it.stredni);store.set("lab.snames",S.lab._nm.stredni)};
 const labBase=it=>labIsM()?labMiniAuto(it.cis,it.n):it.n;
 const labName=it=>S.lab.names[it.cis]!=null?S.lab.names[it.cis]:labBase(it);
-function labPrintable(){if(labIsP())return labPRows().map(x=>Object.assign(labPInfo(x[0]),{q:x[1]}));
-  if(labIsS())return S.lab.items.filter(it=>it.q>0&&String(it.cis||"").trim()).map(it=>{const p=labPInfo(it.cis);if(S.lab.names[it.cis]!=null)p.n=S.lab.names[it.cis];else if(!itemRow(it.cis))p.n=it.n;return Object.assign(p,{q:it.q})});
-  if(labIsM())return S.lab.items.filter(it=>it.q>0&&String(it.cis||"").trim()).map(it=>{const r=itemRow(it.cis);return {cis:it.cis,n:labName(it),cena:r&&r[5]!==""&&+r[5]>0?+r[5]:0,jcs:labMiniJcs(it.cis),bal:(b=>b&&!(b.v===1&&/^(kg|l|m)$/.test(b.u)&&!/g|ml/i.test(b.txt))?b.txt.replace(".",",").replace(/(\d)\s*(kg|g|l|ml|m)$/i,"$1 $2"):"")(labMiniBal(it.cis)),q:it.q}});return S.lab.items.filter(it=>it.q>0&&String(it.cis||"").trim()).map(it=>{const p=labPInfo(it.cis);return {cis:it.cis,n:S.lab.names[it.cis]!=null?S.lab.names[it.cis]:(itemRow(it.cis)?p.auto:it.n),bal:p.balTxt&&!/^1 (kg|l|m)$/.test(p.balTxt)?p.balTxt:"",q:it.q}})}
+/* 16. 12. 2026: jeden společný seznam (tabulka) pro všechny typy štítků – naklikat zboží, pak přepínat typ a dívat se na náhled */
+function labPrintable(){
+  const rows=labPRows().filter(x=>String(x[0]||"").trim());
+  if(labIsP()||labIsS())return rows.map(x=>Object.assign(labPInfo(x[0]),{q:x[1]}));
+  if(labIsM())return rows.map(x=>{const c=x[0],r=itemRow(c),nm=((S.lab.pm||{})[c]||[])[0];return {cis:c,n:nm||labMiniAuto(c,r?r[0]:c),cena:r&&r[5]!==""&&+r[5]>0?+r[5]:0,jcs:labMiniJcs(c),bal:(b=>b&&!(b.v===1&&/^(kg|l|m)$/.test(b.u)&&!/g|ml/i.test(b.txt))?b.txt.replace(".",",").replace(/(\d)\s*(kg|g|l|ml|m)$/i,"$1 $2"):"")(labMiniBal(c)),q:x[1]}});
+  return rows.filter(x=>LAB.encodable(x[0])).map(x=>{const p=labPInfo(x[0]);return {cis:x[0],n:p.n,bal:p.balTxt&&!/^1 (kg|l|m)$/.test(p.balTxt)?p.balTxt:"",q:x[1]}});
+}
 function labPages(){return labIsP()?LABP.pages(labPrintable()):labIsS()?LABS.pages(labPrintable()):labIsM()?LABM.pages(labPrintable()):LAB.pages(labPrintable(),S.lab.usedQ)}
 function labAdd(cis,n,q=1){
-  if(labIsP())return labPAdd(cis,q);
+  return labPAdd(cis,q);
   cis=String(cis||"").trim();if(!cis)return false;
   if(!n){const r=itemRow(cis);n=r?r[0]:""}
   const ex=S.lab.items.find(x=>x.cis===cis);
@@ -2728,7 +2736,7 @@ function labParsePaste(text){
     const q=f.length>2&&/^\d+$/.test(f[2])?+f[2]:1;if(labAdd(c,f[1]||"",q))n++}
   return n;
 }
-function labResLi(i){const r=S.catalog[i],x=labIsP()?((p=>p&&{q:p[1]})((S.lab.pq||[]).find(y=>y[0]===r[2]))):S.lab.items.find(y=>y.cis===r[2]);return `<button type="button" class="li${x?" sel":""}" data-labadd="${esc(r[2])}"><span class="n">${esc(r[0])}</span><span class="q">${x?`<span class="pos">✓ ${fmt(x.q)}</span>`:"+"}</span><span class="s">${esc(r[2])}${r[1]?" · "+esc(r[1]):""}${labIsP()?cenaTxt(r):""}</span></button>`}
+function labResLi(i){const r=S.catalog[i],x=(p=>p&&{q:p[1]})((S.lab.pq||[]).find(y=>y[0]===r[2]));return `<button type="button" class="li${x?" sel":""}" data-labadd="${esc(r[2])}"><span class="n">${esc(r[0])}</span><span class="q">${x?`<span class="pos">✓ ${fmt(x.q)}</span>`:"+"}</span><span class="s">${esc(r[2])}${r[1]?" · "+esc(r[1]):""}${labIsP()?cenaTxt(r):""}</span></button>`}
 function labResHtml(){const r=S.lab.res;if(!r)return "";if(!r.length)return `<p class="hint" style="margin:0">Nic nenalezeno.</p>`;
   return `<div class="row" style="justify-content:space-between"><span class="hint">Nalezeno ${foundTxt(r.length)} · klikáním přidáte víc položek, další klik = další kus</span><button type="button" class="linkbtn" data-lab="resClose">Hotovo</button></div><div class="list labres">${r.map(labResLi).join("")}</div>`}
 function labSheetHtml(){
@@ -2769,12 +2777,16 @@ function viewLabP(){
       ${L.paste?`<div class="labpaste"><textarea id="labPaste" rows="6" placeholder="Vložte sem export z Cézaru (Tisk/Mail → Export do clipboardu) nebo řádky: číslo zboží ; název ; počet"></textarea>
         <div class="row"><button type="button" class="btn primary" data-lab="pasteGo">Přidat do seznamu</button><button type="button" class="btn" data-lab="pasteOff">Zavřít</button></div></div>`
       :`<button type="button" class="btn" data-lab="pasteOn">Vložit seznam z Cézaru…</button>`}
-      <p class="hint" style="margin:0">Seznam je společný – co přidáte v telefonu v prodejně, vytisknete pak na PC.</p>
+      <p class="hint" style="margin:0">Seznam je jeden společný pro všechny typy štítků i zařízení – naklikejte zboží, pak nahoře přepínejte typ a v náhledu uvidíte, jak bude vypadat.</p>
     </section>
     <section class="panel"><div class="row" style="justify-content:space-between"><h2>Ke tisku${rows.length?` (${rows.length})`:""}</h2>${rows.length?`<button type="button" class="linkbtn" data-lab="pclear">${S.labConfClear?"Opravdu vymazat? Klikněte znovu":"Vymazat seznam"}</button>`:""}</div>
       <label class="toggle"><input type="checkbox" id="labBezBal" ${L.bezBal?"checked":""}> Velikost balení (400 ml…) vynechat z názvu – tiskne se zvlášť vedle QR kódu</label>
+      ${labIsM()?`<label class="toggle"><input type="checkbox" id="labMiniCena" ${L.miniCena?"checked":""}> Tisknout cenu s DPH a měrnou cenu (z Cézaru)</label><label class="toggle"><input type="checkbox" id="labMicroQr" ${L.microQr?"checked":""}> Micro QR – menší kód (čte ho čtečka na pokladně i Tukan v telefonu)</label>`:labIsP()||labIsS()?"":`<label class="toggle"><input type="checkbox" id="labNum" ${L.showNum?"checked":""}> Tisknout i číslo zboží (malým písmem)</label>`}
       ${!L.pLoaded?`<p class="hint" style="margin:0">Načítám seznam…</p>`:rows.length?`<p class="hint" style="margin:0">Název na štítku můžete zkrátit. Velikost balení (pro cenu za kg / l / m) se bere z názvu – když tam není nebo je špatně, dopište ji. Obojí si Tukan u čísla zboží zapamatuje.</p><div class="lablist">${list}</div>`:`<p class="hint" style="margin:0">Zatím nic. Naskenujte zboží, najděte ho nahoře, nebo vložte seznam z Cézaru.</p>`}
     </section>
+    ${L.type==="regal"?`<section class="panel"><h2>Načatý arch</h2>
+      <div class="labq">${["Levé horní","Pravé horní","Levé dolní","Pravé dolní"].map((t,q)=>`<button type="button" data-labq="${q}" aria-pressed="${L.usedQ.includes(q)}">${t}</button>`).join("")}</div>
+      <p class="hint" style="margin:0">Klikněte na pole, která už na archu chybí. Štítky se plní pole po poli, nepoužitá pole zůstanou celá.</p></section>`:""}
     <section class="panel"><p style="margin:0" id="labSum">${labSummary()}</p>
       <button type="button" class="btn primary big" id="labPrintBtn" data-lab="print"${n?"":" disabled"}>${IOS?"Tisk / sdílet PDF":"Tisknout"}</button>
       <p class="hint" style="margin:0">${IOS?"Vytvoří se PDF ve skutečné velikosti – v nabídce zvolte <b>Tisk</b>. Papír A4, měřítko 100 %.":"Obyčejný papír A4. V tiskovém okně nechte Měřítko i Okraje na <b>Výchozí</b> (100 %), nic nezmenšovat."} Ceny se berou z Cézaru (PC-A s DPH) v okamžiku tisku.</p>
@@ -2783,11 +2795,11 @@ function viewLabP(){
   <section class="panel labprev"><div class="row" style="justify-content:space-between"><h2>Náhled archu</h2>
     <span class="row"><button type="button" class="btn" data-lab="prev" aria-label="Předchozí arch">‹</button><span id="labPi">${labPages().length?S.lab.page+1:1} / ${Math.max(1,labPages().length)}</span><button type="button" class="btn" data-lab="next" aria-label="Další arch">›</button></span></div>
     <div class="labsheet" id="labSheet">${labSheetHtml()}</div>
-    <p class="hint" style="margin:0;text-align:center"><span style="color:#8c8c8c">——</span> čáry pro střih</p>
+    <p class="hint" style="margin:0;text-align:center">${labIsS()?`<span style="color:#8c8c8c">——</span> čáry pro střih · štítek 45 × 38 mm`:labIsM()?`<span style="color:#8c8c8c">——</span> čáry pro střih · štítek 30 × 20 mm`:L.type==="regal"?`<span style="color:#d9603f">– – –</span> kde se arch odlepuje (netiskne se) · <span style="color:#8c8c8c">——</span> čáry pro střih`:`<span style="color:#8c8c8c">——</span> čáry pro střih`}</p>
   </section></div>`;
 }
 function viewLab(){
-  if(labIsP())return viewLabP();
+  return viewLabP();
   const L=S.lab,bad=labIsM()||labIsS()?[]:L.items.filter(it=>!LAB.encodable(it.cis));
   const rows=L.items.map((it,i)=>{const ed=L.names[it.cis]!=null;return `<div class="labrow${it.q>0?"":" off"}">
       <div class="labrow-top"><span class="code">${esc(it.cis)}</span><span class="labqty"><button type="button" class="btn" data-lab="minus" data-i="${i}" aria-label="Méně">−</button><b>${fmt(it.q)}</b><button type="button" class="btn" data-lab="plus" data-i="${i}" aria-label="Více">+</button><button type="button" class="btn" data-lab="del" data-i="${i}" aria-label="Odebrat">×</button></span></div>
@@ -2938,7 +2950,7 @@ document.addEventListener("click",e=>{
   if(b.dataset.skldl){const c=b.dataset.skldl;if(S.cam)camStop();goModule("dodaci");S.dstep="items";
     if(dlDraft().odb){S.current=c;render();window.scrollTo(0,0);requestAnimationFrame(()=>{const q=$("#qty");if(q){q.focus();q.select()}})}
     else{S.dlPending=c;render();toast("Vyberte firmu – zboží se pak otevře samo.")}return}
-  if(b.dataset.skllabgo){if(S.cam)camStop();S.lab.pend=b.dataset.skllabgo;goModule("stitky");return}
+  if(b.dataset.skllabgo){const c=b.dataset.skllabgo,r=itemRow(c);labPAdd(c,1);toast("Přidáno do tisku štítků: "+(r?r[0]:c)+" – typ štítku vyberete v sekci Štítky");render();return}
   if(b.dataset.skllabp){labPAdd(b.dataset.skllabp,1);toast("Štítek do prodejny přidán – vytiskne se v sekci Štítky");render();return}
   if(b.dataset.skllab){const r=itemRow(b.dataset.skllab);const t=S.lab.type;S.lab.type="regal";labAdd(b.dataset.skllab,r?r[0]:"");S.lab.type=t;toast("Štítek přidán – vytisknete ho v sekci Štítky");render();return}
 });
@@ -2947,7 +2959,7 @@ document.addEventListener("click",e=>{
   if(b.dataset.labpend!=null){const c=S.lab.pend,t=b.dataset.labpend;S.lab.pend=null;
     if(t&&c){S.lab.type=t;store.set("lab.type",t);S.lab.page=0;S.lab.res=null;const r=itemRow(c);labAdd(c,r?r[0]:"");toast("Přidáno na štítek: "+(LAB_TYPES.find(x=>x.id===t)||{}).name);if(labIsP())labPLoad()}
     render();window.scrollTo(0,0);return}
-  if(b.dataset.labtype){if(S.cam)camStop();S.lab.type=b.dataset.labtype;store.set("lab.type",S.lab.type);S.lab.page=0;S.lab.res=null;S.labConfClear=false;render();if(labIsP())labPLoad();return}
+  if(b.dataset.labtype){if(S.cam)camStop();S.lab.type=b.dataset.labtype;store.set("lab.type",S.lab.type);S.lab.page=0;S.lab.res=null;S.labConfClear=false;render();labPLoad();return}
   if(b.dataset.labadd){const r=itemRow(b.dataset.labadd);labAdd(b.dataset.labadd,r?r[0]:"");toast("Přidáno: "+(r?r[0]:b.dataset.labadd));const sc=$(".labres")?.scrollTop||0;render();const l=$(".labres");if(l)l.scrollTop=sc;return}
   if(b.dataset.labq!=null){const q=+b.dataset.labq,u=S.lab.usedQ,i=u.indexOf(q);if(i>=0)u.splice(i,1);else u.push(q);S.lab.page=0;render();return}
   if(b.dataset.lab){labAction(b.dataset.lab,b);return}
@@ -3148,7 +3160,7 @@ async function start(){
   setInterval(()=>{if(!document.hidden&&S.module==="objednavky"&&S.name)loadOrders()},10000);
   setInterval(()=>{if(!document.hidden&&S.module==="dodaci"&&S.name&&S.dview==="list"&&!S.dprint)loadDl()},15000);
   loadDl(); loadSmeny(); if(S.module==="dodaci")loadOdb(); if(S.module==="stitky"){labPdfPreload();labPLoad()}
-  setInterval(()=>{if(!document.hidden&&S.module==="stitky"&&S.name&&labIsP())labPLoad()},15000);
+  setInterval(()=>{if(!document.hidden&&S.module==="stitky"&&S.name)labPLoad()},15000);
 }
 start();
 /* stažení prstem dolů (nahoře na stránce) = načíst čerstvou verzi Tukanu; jen v nainstalované aplikaci (v Chromu to umí prohlížeč sám) */
