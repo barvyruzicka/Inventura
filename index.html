@@ -2423,7 +2423,7 @@ const LABP=(()=>{
       const x=G.x0+(k%G.cols)*G.w,y=G.y0+Math.floor(k/G.cols)*G.h,p=G.pad,R=x+G.w-p,cx=x+G.w/2;
       ops.push({t:"t",x:x+p,y:y+3.9,s:it.cis,size:7.5,bold:false,a:"start"});
       if(it.mj)ops.push({t:"t",x:R,y:y+3.9,s:"MJ "+it.mj,size:6.5,bold:false,a:"end",gray:true});
-      const top=y+5.2,bot=y+15.6+ex*0.6,nm=wrapName(it.n,G.w-2*p,bot-top,ex?3:2,ex?24:18),L=nm.pt*0.3528,bh=L+(nm.lines.length-1)*L*1.08,b0=top+(bot-top-bh)/2+L*0.8;
+      const top=y+5.2,bot=y+15.6+ex*0.6,nm=wrapName(it.n,G.w-2*p,bot-top,ex?3:2,ex?20:18),L=nm.pt*0.3528,bh=L+(nm.lines.length-1)*L*1.08,b0=top+(bot-top-bh)/2+L*0.8;
       nm.lines.forEach((ln,i)=>ops.push({t:"t",x:cx,y:b0+i*L*1.08,s:ln,size:nm.pt,bold:true,a:"middle"}));
       ops.push({t:"l",x1:x+p,y1:y+16.6+ex*0.6,x2:R,y2:y+16.6+ex*0.6,dark:true});
       const qs=12.6+ex*0.35,qy=y+Hc-p-qs,m=qr(it.cis);
@@ -2431,6 +2431,15 @@ const LABP=(()=>{
       const mx=x+p+qs+1.6;
       const cena=it.cena>0?(Number.isInteger(+it.cena)?fmtKc(it.cena):fmtKc2(it.cena)):"cena chybí";
       const bal=it.balTxt||"";let bw=bal?mm(bal,true,10):0;
+      if(ex){ /* Střední: dominantní cena uprostřed mezi QR a pravým okrajem, balení a měrná cena malým řádkem pod ní */
+        const rw=R-mx,cx2=mx+rw/2,sm=[bal,it.jcs||""].filter(Boolean).join(" · ");let sp=8.5;while(sp>5&&mm(sm,false,sp)>rw)sp-=0.25;
+        const sy=y+Hc-1.9,dv=y+16.6+ex*0.6,hMax=sy-sp*0.3528-1.6-(dv+1.6);
+        let cp=44;while(cp>12&&(mm(cena,true,cp)>rw||cp*0.3528*0.74>hMax))cp-=0.5;
+        ops.push({t:"t",x:cx2,y:sy-sp*0.3528-1.6,s:cena,size:cp,bold:true,a:"middle"});
+        if(sm)ops.push({t:"t",x:cx2,y:sy,s:cut(sm,false,sp,rw),size:sp,bold:false,a:"middle"});
+        if(datum)ops.push({t:"t",x:x+p,y:y+3.9+2.6,s:cut(datum,false,5,20),size:5,bold:false,a:"start",gray:true});
+        return;
+      }
       let cp=24;while(cp>12&&mm(cena,true,cp)>R-mx-(bw?bw+1.5:0))cp-=0.5;
       ops.push({t:"t",x:R,y:y+27.4+ex,s:cena,size:cp,bold:true,a:"end"});
       if(bal)ops.push({t:"t",x:mx,y:y+25.6+ex,s:cut(bal,true,10,Math.max(8,R-mx-mm(cena,true,cp)-1.5)),size:10,bold:true,a:"start"});
