@@ -166,6 +166,7 @@ h1 .logo{width:30px;height:30px;border-radius:6px;background:#fff;flex:none}
 .ofix.on select{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
 .linkbtn{background:none;border:0;padding:0;color:var(--accent);font:inherit;text-decoration:underline;cursor:pointer}
 .warnbox{font-size:14px;padding:9px 11px;border-radius:8px;background:color-mix(in srgb,var(--warn) 16%,var(--surface))}
+.okbox{font-size:14px;padding:9px 11px;border-radius:8px;background:color-mix(in srgb,var(--ok,#2e7d32) 14%,var(--surface))}
 .hello{font:700 26px/1.15 var(--f-label);margin:4px 0 0;letter-spacing:.02em}
 #qr{align-self:center;background:#fff;padding:10px;border-radius:8px}
 @media print{header,#status,.tabs,.noprint,#cambox,.toast{display:none!important}body{background:#fff!important}.printdoc{border:0!important;box-shadow:none!important}}
@@ -1377,7 +1378,7 @@ async function loadDl(){
   if(!API||!S.name||S.pom||dlBusy)return; dlBusy=true;
   const all=S.dfilt==="vse"&&S.dview==="list"?1:0;
   try{const r=await apiMine({a:"dl",all});
-    if(r.ok){S.dl={rows:r.rows||[],use:r.use||{},admins:r.admins||[],cz:r.cz||null,loaded:true,all:!!all};connOk();
+    if(r.ok){S.dl={rows:r.rows||[],use:r.use||{},admins:r.admins||[],cz:r.cz||null,pdfF:r.pdfF||{},loaded:true,all:!!all};connOk();setTimeout(dlPdfFSync,2000);
       if(S.module==="dodaci"||S.module==="home"){const a=document.activeElement;if(!(a&&a.tagName==="INPUT"&&a.closest("#main"))&&!S.sigDrawing)render()}}
     else connFail(r);
   }catch(e){connFail()}finally{dlBusy=false}
@@ -1564,6 +1565,9 @@ function viewDlList(){
     const gs=byOdb.get(k).sort((a,b)=>b[0][2]-a[0][2]), nm=gs[0][0][5]||k, nItems=gs.reduce((s,g)=>s+g.length,0);
     const op=!!dq||S.dopen.has(k)||keys.length===1;
     h+=`<section class="panel"><button type="button" class="ohead ohbtn" data-dtog="${esc(k)}" aria-expanded="${op}"><h3>${esc(nm)}</h3><span class="row" style="gap:6px"><span class="stag">${gs.length} DL · ${nItems} pol.</span><span class="chev">${op?"▾":"▸"}</span></span></button>
+      ${op&&(S.dfilt==="fak"||S.dfilt==="wait")&&S.dl.pdfF&&S.dl.pdfF[k]?(()=>{const st=S.dl.pdfF[k],n=(st.cisla||"").split(",").filter(Boolean).length,want=dlGroups(S.dl.rows.filter(r=>r[4]===k&&r[14]==="Vystaveno")).length,ok=n===want;
+        return `<div class="${ok?"okbox":"warnbox"}" style="margin:6px 0">📎 <b>Tato firma chce k faktuře podepsané dodáky.</b> ${S.dlPdfF===k?"Připravuji soubor…":ok?(n?`Soubor je připravený k přiložení k faktuře: <b>G:\\Můj disk\\Dodaci listy k fakturaci\\${esc(nm)} – dodáky k fakturaci.pdf</b> (${n} ${n===1?"dodák":n<5?"dodáky":"dodáků"}, ${st.at?new Date(st.at).toLocaleString("cs-CZ",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}):""}).`:"Teď nemá žádné nevyfakturované dodáky."):"Soubor se aktualizuje…"}
+          <br><button class="btn" type="button" id="dlPdfFNow" style="margin-top:6px"${S.dlPdfF?" disabled":""}>Aktualizovat soubor teď</button></div>`})():""}
       ${op&&S.dfilt==="fak"?(()=>{const cs=gs.map(g=>g[0][1]),key=k;return `<div class="oacts"><button class="btn primary" type="button" data-dlpdf="${esc(key)}"${S.dlPdfBusy?" disabled":""}>${S.dlPdfBusy===key?"Připravuji PDF…":`PDF dodáků s podpisy (${cs.length})`}</button><button class="btn" type="button" data-dlfak="${esc(key)}">${S.dconf==="fak|"+key?`Opravdu? Označit ${cs.length} dodáků jako vyfakturované`:`Vyfakturováno (${cs.length})`}</button></div>`})():""}
       ${op&&(S.dfilt==="vyf"||S.dfilt==="vse")?(()=>{const fm=new Map(),fs=new Set(gs.map(g=>String(g[0][18]||"")).filter(Boolean));dlGroups(S.dl.rows.filter(r=>r[4]===k&&r[14]==="Vyfakturováno")).forEach(g=>{const f=String(g[0][18]||"");if(fs.has(f))fm.set(f,(fm.get(f)||0)+1)});
         const csAll=gs.filter(g=>g[0][14]!=="Zrušeno").map(g=>g[0][1]),keyAll=k+"|*";
@@ -1626,6 +1630,43 @@ function dlAction(act,c){
 }
 /* Všechny nevyfakturované dodáky jedné firmy do jednoho PDF (s podpisem, jménem převzal a razítkem) – příloha k faktuře */
 /* fak = číslo faktury z Cézaru → dodáky už vyfakturované touto fakturou (dodatečně k odeslané faktuře) */
+/* Poskládá dodáky (čísla DL) do jednoho PDF – každý na své stránky s podpisem. Vrací {pdf, bez: čísla bez podpisu}. */
+async function dlPdfBuild(cs,q){
+  loadRazitko();for(let i=0;i<60&&S.razLoad;i++)await new Promise(r=>setTimeout(r,250));
+  await loadLib(JSPDF_URL);
+  const pdf=new window.jspdf.jsPDF({unit:"mm",format:"a4",compress:true}),loc=store.get("dlsig",{});let first=true,bez=[];
+  for(const c of cs){
+    let sv=loc[c];
+    if(sv==null){try{const u=API+(API.includes("?")?"&":"?")+new URLSearchParams({k:KEY,a:"dl_sig",dl:c});const x=await (await fetch(u,{cache:"no-store"})).json();sv=x.ok?(x.sig||""):""}catch(e){sv=""}}
+    if(!sv)bez.push(c);
+    const pages=await dlCanvasPages(c,sv);
+    pages.forEach(cv=>{if(!first)pdf.addPage();first=false;pdf.addImage(cv.toDataURL("image/jpeg",q||0.9),"JPEG",0,0,210,297)});
+  }
+  return {pdf,bez};
+}
+/* Firmy, které chtějí k faktuře podepsané dodáky (ČEZ Energoservis – nastavení DLPDF_FIRMY ve skriptu):
+   na Google Disku (G:\Můj disk\Dodaci listy k fakturaci) je pořád připravený jeden soubor se všemi jejich
+   nevyfakturovanými dodáky. Kdykoli se seznam změní (nový dodák, zrušení, vyfakturování), Tukan soubor přepíše. */
+let dlPdfFBusy=false,dlPdfFFail=0;
+async function dlPdfFSync(force){
+  if(dlPdfFBusy||!API||!S.name||!S.pin||S.pom||!S.dl.loaded||!S.dl.pdfF)return;
+  if(!force&&Date.now()-dlPdfFFail<10*60000)return;
+  dlPdfFBusy=true;
+  try{
+    for(const odb of Object.keys(S.dl.pdfF)){
+      const st=S.dl.pdfF[odb]||{},want=dlGroups(S.dl.rows.filter(r=>r[4]===odb&&r[14]==="Vystaveno")).sort((a,b)=>a[0][2]-b[0][2]).map(g=>g[0][1]);
+      if(!force&&want.join(",")===(st.cisla||""))continue;
+      if(!want.length&&!st.cisla)continue;
+      S.dlPdfF=odb;render();
+      let data="";if(want.length){const {pdf}=await dlPdfBuild(want,0.8);data=pdf.output("datauristring")}
+      const r=await apiPost({a:"dl_pdf_firma",name:S.name,pin:S.pin,odb,cisla:want,data});
+      if(!r.ok)throw new Error(r.err||"x");
+      S.dl.pdfF[odb]={cisla:r.cisla||"",at:r.at||Date.now()};
+      if(force)toast("Soubor pro fakturu je aktualizovaný");
+    }
+  }catch(e){dlPdfFFail=Date.now();if(force)toast("Soubor se nepodařilo uložit – zkontrolujte internet")}
+  finally{dlPdfFBusy=false;S.dlPdfF=null;render()}
+}
 /* fak = "*" → všechny (nezrušené) dodáky firmy, které jsou právě vidět v seznamu (filtr Vše, případně podle hledání) */
 async function dlPdfFirma(odb,fak,vse){
   const cs=vse?vse.slice().sort((a,b)=>(S.dl.rows.find(r=>r[1]===a)||[])[2]-(S.dl.rows.find(r=>r[1]===b)||[])[2])
@@ -1634,16 +1675,7 @@ async function dlPdfFirma(odb,fak,vse){
   if(!cs.length||S.dlPdfBusy)return;
   S.dlPdfBusy=busy;render();
   try{
-    loadRazitko();for(let i=0;i<60&&S.razLoad;i++)await new Promise(r=>setTimeout(r,250));
-    await loadLib(JSPDF_URL);
-    const pdf=new window.jspdf.jsPDF({unit:"mm",format:"a4",compress:true}),loc=store.get("dlsig",{});let first=true,bez=[];
-    for(const c of cs){
-      let sv=loc[c];
-      if(sv==null){try{const u=API+(API.includes("?")?"&":"?")+new URLSearchParams({k:KEY,a:"dl_sig",dl:c});const x=await (await fetch(u,{cache:"no-store"})).json();sv=x.ok?(x.sig||""):""}catch(e){sv=""}}
-      if(!sv)bez.push(c);
-      const pages=await dlCanvasPages(c,sv);
-      pages.forEach(cv=>{if(!first)pdf.addPage();first=false;pdf.addImage(cv.toDataURL("image/jpeg",0.9),"JPEG",0,0,210,297)});
-    }
+    const {pdf,bez}=await dlPdfBuild(cs);
     const nm=(S.dl.rows.find(r=>r[4]===odb)||[])[5]||odb;
     const f=new File([pdf.output("blob")],`Dodaci-listy-${nm.replace(/[^\p{L}\p{N}]+/gu,"-").replace(/^-|-$/g,"").slice(0,40)}-${fak&&fak!=="*"?"faktura-"+String(fak).replace(/[^\p{L}\p{N}-]+/gu,"-"):fak==="*"?(S.dlOd||S.dlDo?(S.dlOd||"")+"_az_"+(S.dlDo||""):"vsechny-"+new Date().toISOString().slice(0,10)):new Date().toISOString().slice(0,10)}.pdf`,{type:"application/pdf"});
     if(IOS&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:"Dodací listy "+nm})}catch(e){}}else downloadFile(f);
@@ -3061,6 +3093,7 @@ document.addEventListener("click",async e=>{
     case "delBtn":{const m=myQ(S.current);if(!m)break;if(S.confirmDel!==S.current){S.confirmDel=S.current;b.textContent="Opravdu smazat? Klepněte znovu";setTimeout(()=>{if(S.confirmDel){S.confirmDel=null;const x=$("#delBtn");if(x)x.textContent="Smazat můj počet ("+fmt(myQ(S.current))+")"}},4000);break}
       S.confirmDel=null;setQ(S.current,0);toast("Smazáno: "+itemName(S.current));afterSave();break}
     case "exportBtn":exportXlsx();break;
+    case "dlPdfFNow":dlPdfFSync(true);break;
     case "dlOdDoX":S.dlOd="";S.dlDo="";render();break;
     case "vadd":{ovarsSync();const last=S.ovars[S.ovars.length-1];S.ovars.push({id:null,note:"",qty:"1",unit:last?last.unit:"ks",del:false});render();requestAnimationFrame(()=>{const el=document.querySelector(`[data-vn="${S.ovars.length-1}"]`);if(el)el.focus()});break}
     case "ochange":ovarsSync();S.ochange=true;render();break;
