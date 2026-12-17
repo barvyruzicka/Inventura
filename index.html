@@ -2287,6 +2287,7 @@ function exportCsv(){
    4 × 12 štítků po 52,5 × 24,75 mm. Další typy se přidají do LAB_TYPES. */
 const LAB_TYPES=[{id:"prodejna",name:"Standard 6 cm (s cenou)",desc:"Obyčejný papír A4 · 24 štítků 60 × 33 mm · QR kód, název, číslo zboží, MJ, cena s DPH a cena za jednotku"},
   {id:"stredni",name:"Střední 4,5 cm (s cenou)",desc:"Obyčejný papír A4 · 28 štítků 45 × 38 mm k vystřižení (např. regál s tmely) · stejný obsah jako Standard, jen menší"},
+  {id:"velky",name:"Velký 9 cm (s cenou)",desc:"Obyčejný papír A4 · 8 štítků 90 × 60 mm k vystřižení · stejný obsah jako Standard, jen větší"},
   {id:"mini",name:"Mini 3 cm (s QR)",desc:"Obyčejný papír A4 · 78 štítků 30 × 20 mm k vystřižení · QR kód s číslem zboží (na pokladně se načte), krátký název a cena"},
   {id:"regal",name:"Sklad – samolepicí",desc:"Samolepka A4 dělená na 4 díly · 48 štítků 52,5 × 24,75 mm · číslo zboží, název, QR kód a velikost balení (bez ceny)"}];
 const LAB=(()=>{
@@ -2575,9 +2576,9 @@ const LABM=(()=>{
 })();
 const labIsM=()=>S.lab.type==="mini";
 /* ===== Střední štítky (11. 12. 2026): obsah jako Standard (LABP), zmenšený 0,75× → 45 × 24,75 mm, 4 × 11 = 44 na A4 */
-const LABS=(()=>{
-  /* 16. 12. 2026: 45 × 38 mm, 4 × 7 = 28 na A4 (dřív 45 × 25 mm) */
-  const G={cols:4,rows:7,k:0.75,hh:38},P=LABP.G,EX=G.hh/G.k-P.h,w=P.w*G.k,h=G.hh,x0=(210-G.cols*w)/2,y0=(297-G.rows*h)/2;
+/* Zvětšené / zmenšené štítky podle Standard (LABP): k = měřítko šířky, hh = výška štítku v mm */
+function mkLabScaled(cfg){
+  const G=cfg,P=LABP.G,EX=G.hh/G.k-P.h,w=P.w*G.k,h=G.hh,x0=(210-G.cols*w)/2,y0=(297-G.rows*h)/2;
   function pages(items){const q=[];items.forEach(it=>{for(let i=0;i<it.q;i++)q.push(it)});const out=[],n=G.cols*G.rows;for(let i=0;i<q.length;i+=n)out.push(q.slice(i,i+n));return out}
   function layout(slots,datum){
     const ops=[],rows=Math.ceil(slots.length/G.cols),W=G.cols*w;if(!rows)return ops;
@@ -2605,8 +2606,13 @@ const LABS=(()=>{
     return s+"</svg>";
   }
   return {G,pages,layout,svg};
-})();
-const labIsS=()=>S.lab.type==="stredni";
+}
+/* 16. 12. 2026: Střední 45 × 38 mm, 4 × 7 = 28 na A4 (dřív 45 × 25 mm) */
+const LABS=mkLabScaled({cols:4,rows:7,k:0.75,hh:38});
+/* 17. 12. 2026: Velký 90 × 60 mm, 2 × 4 = 8 na A4 */
+const LABV=mkLabScaled({cols:2,rows:4,k:1.5,hh:60});
+const labIsS=()=>S.lab.type==="stredni"||S.lab.type==="velky";
+const labSM=()=>S.lab.type==="velky"?LABV:LABS;
 /* krátký název na mini štítek: bez velikosti balení a bez slova Artemiss na začátku */
 function labMiniAuto(cis,n){const r=itemRow(cis);let t=String(r?r[0]:(n||cis));t=t.replace(/(^|\s)\d+(?:[.,]\d+)?\s*(ml|l|g|kg)(?=$|[\s,.;)])/gi," ").replace(/^\s*artemis+\b[\s,.\-–]*/i,"").replace(/\s{2,}/g," ").trim();return t||(r?r[0]:(n||cis))}
 /* měrná cena na mini štítku: u malých balení (kg, l) za 100 g / 100 ml – zákon o cenách to u malých balení připouští, za gram ne */
@@ -2624,7 +2630,7 @@ function labPendHtml(){const c=S.lab.pend;if(!c)return "";const r=itemRow(c);
     <p style="margin:0"><b>${esc(r?r[0]:c)}</b> <span class="code">${esc(c)}</span></p>
     <div class="tiles">${labInTypes(c).map(x=>`<button type="button" class="tile sup" data-labpend="${x.t.id}"><span><b>${esc(x.t.name)}</b><small>${esc(x.t.desc.split(" · ")[0]+" · "+x.t.desc.split(" · ")[1])}${x.q?` · v tisku už ${fmt(x.q)}`:""}</small></span><span class="go">+</span></button>`).join("")}</div>
     <button type="button" class="btn" data-labpend="">Zrušit</button></section>`}
-function labLayout(slots){return labIsP()?LABP.layout(slots,labDatum()):labIsS()?LABS.layout(slots,labDatum()):labIsM()?LABM.layout(slots,S.lab.miniCena,S.lab.microQr):LAB.layout(slots,S.lab.showNum)}
+function labLayout(slots){return labIsP()?LABP.layout(slots,labDatum()):labIsS()?labSM().layout(slots,labDatum()):labIsM()?LABM.layout(slots,S.lab.miniCena,S.lab.microQr):LAB.layout(slots,S.lab.showNum)}
 const labThin=()=>S.lab.type!=="regal";
 /* velikost balení z textu („0,7 kg“, „400 ml“, „2,5l“, „25 m“) → {v v základní jednotce, u: kg/l/m, txt} */
 function balParse(s){
@@ -2714,7 +2720,7 @@ function labPrintable(){
   if(labIsM())return rows.map(x=>{const c=x[0],r=itemRow(c),nm=((S.lab.pm||{})[c]||[])[0];return {cis:c,n:nm||labMiniAuto(c,r?r[0]:c),cena:r&&r[5]!==""&&+r[5]>0?+r[5]:0,jcs:labMiniJcs(c),bal:(b=>b&&!(b.v===1&&/^(kg|l|m)$/.test(b.u)&&!/g|ml/i.test(b.txt))?b.txt.replace(".",",").replace(/(\d)\s*(kg|g|l|ml|m)$/i,"$1 $2"):"")(labMiniBal(c)),q:x[1]}});
   return rows.filter(x=>LAB.encodable(x[0])).map(x=>{const p=labPInfo(x[0]);return {cis:x[0],n:p.n,bal:p.balTxt&&!/^1 (kg|l|m)$/.test(p.balTxt)?p.balTxt:"",q:x[1]}});
 }
-function labPages(){return labIsP()?LABP.pages(labPrintable()):labIsS()?LABS.pages(labPrintable()):labIsM()?LABM.pages(labPrintable()):LAB.pages(labPrintable(),S.lab.usedQ)}
+function labPages(){return labIsP()?LABP.pages(labPrintable()):labIsS()?labSM().pages(labPrintable()):labIsM()?LABM.pages(labPrintable()):LAB.pages(labPrintable(),S.lab.usedQ)}
 function labAdd(cis,n,q=1){
   return labPAdd(cis,q);
   cis=String(cis||"").trim();if(!cis)return false;
@@ -2743,7 +2749,7 @@ function labResHtml(){const r=S.lab.res;if(!r)return "";if(!r.length)return `<p 
 function labSheetHtml(){
   const pg=labPages();if(S.lab.page>pg.length-1)S.lab.page=Math.max(0,pg.length-1);
   if(labIsP())return LABP.svg(pg[S.lab.page]||[],{preview:true,datum:labDatum()});
-  if(labIsS())return LABS.svg(pg[S.lab.page]||[],{preview:true,datum:labDatum()});
+  if(labIsS())return labSM().svg(pg[S.lab.page]||[],{preview:true,datum:labDatum()});
   if(labIsM())return LABM.svg(pg[S.lab.page]||[],{preview:true,cena:S.lab.miniCena,micro:S.lab.microQr});
   return LAB.svg(pg[S.lab.page]||new Array(48).fill(null),{preview:true,showNum:S.lab.showNum,usedQ:S.lab.usedQ,first:S.lab.page===0});
 }
@@ -2796,7 +2802,7 @@ function viewLabP(){
   <section class="panel labprev"><div class="row" style="justify-content:space-between"><h2>Náhled archu</h2>
     <span class="row"><button type="button" class="btn" data-lab="prev" aria-label="Předchozí arch">‹</button><span id="labPi">${labPages().length?S.lab.page+1:1} / ${Math.max(1,labPages().length)}</span><button type="button" class="btn" data-lab="next" aria-label="Další arch">›</button></span></div>
     <div class="labsheet" id="labSheet">${labSheetHtml()}</div>
-    <p class="hint" style="margin:0;text-align:center">${labIsS()?`<span style="color:#8c8c8c">——</span> čáry pro střih · štítek 45 × 38 mm`:labIsM()?`<span style="color:#8c8c8c">——</span> čáry pro střih · štítek 30 × 20 mm`:L.type==="regal"?`<span style="color:#d9603f">– – –</span> kde se arch odlepuje (netiskne se) · <span style="color:#8c8c8c">——</span> čáry pro střih`:`<span style="color:#8c8c8c">——</span> čáry pro střih`}</p>
+    <p class="hint" style="margin:0;text-align:center">${labIsS()?`<span style="color:#8c8c8c">——</span> čáry pro střih · štítek ${S.lab.type==="velky"?"90 × 60":"45 × 38"} mm`:labIsM()?`<span style="color:#8c8c8c">——</span> čáry pro střih · štítek 30 × 20 mm`:L.type==="regal"?`<span style="color:#d9603f">– – –</span> kde se arch odlepuje (netiskne se) · <span style="color:#8c8c8c">——</span> čáry pro střih`:`<span style="color:#8c8c8c">——</span> čáry pro střih`}</p>
   </section></div>`;
 }
 function viewLab(){
@@ -2834,7 +2840,7 @@ function viewLab(){
   <section class="panel labprev"><div class="row" style="justify-content:space-between"><h2>Náhled archu</h2>
     <span class="row"><button type="button" class="btn" data-lab="prev" aria-label="Předchozí arch">‹</button><span id="labPi">${labPages().length?S.lab.page+1:1} / ${Math.max(1,labPages().length)}</span><button type="button" class="btn" data-lab="next" aria-label="Další arch">›</button></span></div>
     <div class="labsheet" id="labSheet">${labSheetHtml()}</div>
-    <p class="hint" style="margin:0;text-align:center">${labIsS()?`<span style="color:#8c8c8c">——</span> čáry pro střih · štítek 45 × 38 mm`:labIsM()?`<span style="color:#8c8c8c">——</span> čáry pro střih · štítek 30 × 20 mm`:`<span style="color:#d9603f">– – –</span> kde se arch odlepuje (netiskne se) · <span style="color:#8c8c8c">——</span> čáry pro střih`}</p>
+    <p class="hint" style="margin:0;text-align:center">${labIsS()?`<span style="color:#8c8c8c">——</span> čáry pro střih · štítek ${S.lab.type==="velky"?"90 × 60":"45 × 38"} mm`:labIsM()?`<span style="color:#8c8c8c">——</span> čáry pro střih · štítek 30 × 20 mm`:`<span style="color:#d9603f">– – –</span> kde se arch odlepuje (netiskne se) · <span style="color:#8c8c8c">——</span> čáry pro střih`}</p>
   </section></div>`;
 }
 function labAction(act,b){
@@ -2939,7 +2945,7 @@ function labPrint(){
   if(MOBIL||(navigator.maxTouchPoints>0&&/Linux|X11|CrOS/i.test(navigator.userAgent)&&!/Windows/i.test(navigator.userAgent))){labImgPrint();return}
   let box=$("#labPrint");if(!box){box=document.createElement("div");box.id="labPrint";document.body.appendChild(box)}
   const dat=labDatum();
-  box.innerHTML=labIsP()?pg.map(s=>`<div class="lpage">${LABP.svg(s,{preview:false,datum:dat})}</div>`).join(""):labIsS()?pg.map(s=>`<div class="lpage">${LABS.svg(s,{preview:false,datum:dat})}</div>`).join(""):labIsM()?pg.map(s=>`<div class="lpage">${LABM.svg(s,{preview:false,cena:S.lab.miniCena,micro:S.lab.microQr})}</div>`).join(""):pg.map((s,i)=>`<div class="lpage">${LAB.svg(s,{preview:false,showNum:S.lab.showNum,usedQ:S.lab.usedQ,first:i===0})}</div>`).join("");
+  box.innerHTML=labIsP()?pg.map(s=>`<div class="lpage">${LABP.svg(s,{preview:false,datum:dat})}</div>`).join(""):labIsS()?pg.map(s=>`<div class="lpage">${labSM().svg(s,{preview:false,datum:dat})}</div>`).join(""):labIsM()?pg.map(s=>`<div class="lpage">${LABM.svg(s,{preview:false,cena:S.lab.miniCena,micro:S.lab.microQr})}</div>`).join(""):pg.map((s,i)=>`<div class="lpage">${LAB.svg(s,{preview:false,showNum:S.lab.showNum,usedQ:S.lab.usedQ,first:i===0})}</div>`).join("");
   document.body.classList.add("labprinting");
   setTimeout(()=>window.print(),60);
 }
