@@ -2287,7 +2287,7 @@ function viewSettings(){
     <button class="btn ${S.catLocked?"":"primary"}" type="button" id="invStart">${S.invConf==="start"?"Opravdu? Dosavadní zápisy se archivují a všichni začnou od nuly":"Zahájit novou inventuru"}</button>
     ${S.catLocked?`<button class="btn" type="button" id="invRefresh">${S.invConf==="refresh"?"Opravdu přepsat stavy novým exportem?":"Načíst znovu stavy z Cézaru"}</button>
       <button class="btn primary" type="button" id="invEnd">${S.invConf==="end"?"Opravdu ukončit? Katalog se zase začne obnovovat":"Ukončit inventuru (odemknout katalog)"}</button>`:""}
-    <p class="hint" style="margin:0">„Zahájit“ = archivuje dosavadní zápisy, načte čerstvé stavy z Cézaru a zamkne katalog. Během inventury zůstanou stavy v přehledu zmrazené (prodej a příjem po napočítání se ale při stažení CSV dopočítá z aktuálních stavů Cézaru), a nové dodáky se do Cézaru nepředávají – počkají do ukončení. Po importu výsledku do Cézaru dejte „Ukončit“.</p></section>`;
+    <p class="hint" style="margin:0">„Zahájit“ = archivuje dosavadní zápisy, načte čerstvé stavy z Cézaru a zamkne katalog. Během inventury zůstanou stavy v přehledu zmrazené. V Cézaru se dál normálně prodává a přijímá a dodáky z Tukanu se do Cézaru předávají – při stažení CSV se pohyby po napočítání dopočítají z aktuálních stavů Cézaru. V Cézaru výsledek importujte do „Inventura aktuálního stavu“ (ne do rozdílové). Po importu výsledku do Cézaru dejte „Ukončit“.</p></section>`;
   h+=`<section class="panel"><h2>Jak počítat</h2><ol class="steps">
     <li>Nahoře vyberte úsek, ve kterém právě počítáte.</li>
     <li>Klepněte na <b>Skenovat kamerou</b> a namiřte telefon na čárový kód. Po pípnutí se ukáže zboží.</li>
