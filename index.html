@@ -145,6 +145,8 @@ h1 .logo{width:30px;height:30px;border-radius:6px;background:#fff;flex:none}
 .stag.zap{background:color-mix(in srgb,var(--warn) 20%,var(--surface));color:var(--fg)}
 .stag.obj{background:color-mix(in srgb,var(--accent) 20%,var(--surface));color:var(--fg)}
 .stag.dod{background:color-mix(in srgb,var(--ok) 20%,var(--surface));color:var(--fg)}
+.stag.err{background:#b3261e;color:#fff}
+.errbox{border:2px solid #b3261e;background:color-mix(in srgb,#b3261e 14%,var(--surface));border-radius:10px;padding:10px 12px}
 .supgrid{display:flex;flex-wrap:wrap;gap:6px}
 .supgrid .chip{font-size:15px;padding:10px 12px}
 .supgrid .chip small{font-size:11px;color:inherit;opacity:.7;margin-left:4px}
@@ -1595,6 +1597,7 @@ function viewDlList(){
   const bez=[...new Set(S.dl.rows.filter(r=>r[17]==="bez IČ").map(r=>r[1]))];
   let h=`<section class="panel"><div class="chips">${[["wait","Čeká na Cézar",nW],["fak","K fakturaci",nF],["vyf","Vyfakturováno",null],["fir","Firemní",nC],["vse","Vše",null]].map(([k,l,c])=>`<button type="button" class="chip" data-dfilt="${k}" aria-pressed="${S.dfilt===k}">${l}${c!=null?` (${c})`:""}</button>`).join("")}</div>
     ${dlCzInfo()}
+    ${(()=>{const ch=[...new Set(S.dl.rows.filter(r=>/^CHYB/.test(r[22]||"")).map(r=>r[1]))];return ch.length?`<div class="errbox"><b>Pozor – v Cézaru chybí položky u dodáku ${ch.map(esc).join(", ")}.</b> Tukan je zkoušel poslat znovu, ale nepovedlo se (nebo je už vyfakturováno). Zkontrolujte výdejku v Cézaru a chybějící zboží doplňte ručně.<br><span class="hint">${ch.map(c=>esc(c)+": "+esc(dlKon(c).replace(/^CHYBÍ V CÉZARU: /,""))).join("<br>")}</span></div>`:""})()}
     ${bez.length?`<div class="warnbox">Bez IČ odběratele – do Cézaru je zapište ručně (CSV u dodáku): <b>${bez.map(esc).join(", ")}</b></div>`:""}
     ${S.dfilt==="fak"?`<p class="hint" style="margin:0">Nevyfakturované dodáky podle firem (počet v závorce = firmy). U firmy si stáhněte <b>PDF dodáků s podpisy</b> jako přílohu k faktuře a po vyfakturování dejte <b>Vyfakturováno</b>.</p>`:""}
     ${S.dfilt==="vyf"?`<p class="hint" style="margin:0">Vyfakturované dodáky s číslem faktury z Cézaru (označují se samy zhruba každých 10 minut). U firmy si můžete stáhnout <b>PDF dodáků s podpisy k dané faktuře</b>.</p>`:""}
@@ -1622,7 +1625,10 @@ function viewDlList(){
   }
   return h;
 }
-function dlStag(r){return r[14]==="Vyfakturováno"?`<span class="stag dod">vyfakturováno${r[18]?" · faktura "+esc(r[18]):""}</span>`:dlInCz(r)?`<span class="stag dod">v Cézaru ${dmy(r[20])}</span>`:r[17]==="bez IČ"?`<span class="stag zap">bez IČ – zapsat ručně</span>`:typeof r[17]==="number"?`<span class="stag obj">předáno – čeká na Cézar</span>`:`<span class="stag obj">čeká na Cézar</span>`}
+/* kontrola položek v Cézaru (r[22], 18. 12. 2026): „CHYBÍ V CÉZARU: …“ = výdejka v Cézaru nemá všechno zboží, „Posílám znovu …“ = Tukan ho právě dosílá */
+function dlKon(c){let t="";for(const x of S.dl.rows)if(x[1]===c&&x[22]&&x[22]!=="OK"){if(/^CHYB/.test(x[22]))return x[22];t=t||x[22]}return t}
+function dlStag(r){const k=dlKon(r[1]);return (k?`<span class="stag err" title="${esc(k)}">${/^CHYB/.test(k)?"v Cézaru chybí položky":"dosílám do Cézaru"}</span> `:"")+dlStag0(r)}
+function dlStag0(r){return r[14]==="Vyfakturováno"?`<span class="stag dod">vyfakturováno${r[18]?" · faktura "+esc(r[18]):""}</span>`:dlInCz(r)?`<span class="stag dod">v Cézaru ${dmy(r[20])}</span>`:r[17]==="bez IČ"?`<span class="stag zap">bez IČ – zapsat ručně</span>`:typeof r[17]==="number"?`<span class="stag obj">předáno – čeká na Cézar</span>`:`<span class="stag obj">čeká na Cézar</span>`}
 function dlRowHtml(g){
   const r=g[0], c=r[1], sel=S.dsel===c, adm=(S.dl.admins||[]).includes(S.name);
   let h=`<button type="button" class="li${sel?" sel":""}" data-dsel="${esc(c)}"><span class="n">${esc(c)} · ${dmy(r[2])}</span><span class="q" style="font-size:15px">${g.length} pol.</span>
