@@ -1639,6 +1639,7 @@ function dlRowHtml(g){
       <button class="btn" type="button" data-dprint="${esc(c)}">Zobrazit / tisk</button>
       ${r[14]==="Vystaveno"?`<button class="btn" type="button" data-dlact="Vyfakturováno" data-c="${esc(c)}">Vyfakturováno</button>`:r[14]==="Vyfakturováno"?`<button class="btn" type="button" data-dlact="Vystaveno" data-c="${esc(c)}">Vrátit na nevyfakturované</button>`:""}
       ${dlInCz(r)?"":`<button class="btn" type="button" data-dlact="csv" data-c="${esc(c)}">CSV pro ruční import</button>`}
+      ${/^CHYB/.test(dlKon(c))?`<button class="btn" type="button" data-dlact="konok" data-c="${esc(c)}">${S.dconf==="konok|"+c?"Opravdu? Tukan tuto výdejku přestane hlídat a nikdy ji znovu nepošle":"V Cézaru upraveno – v pořádku"}</button>`:""}
       ${adm?`<button class="btn" type="button" data-dlact="oprava" data-c="${esc(c)}">${S.dconf==="oprava|"+c?"Opravdu? Dodák se zruší a otevře se jako nový k opravě":"Zrušit a opravit"}</button>`:""}
       ${adm?`<button class="btn danger" type="button" data-dlact="Zrušeno" data-c="${esc(c)}">${S.dconf==="zrus|"+c?(dlInCz(r)?"Opravdu zrušit? Pak smažte výdejku "+esc(c)+" v Cézaru":"Opravdu zrušit dodák? Nejde vrátit"):"Zrušit dodák"}</button>`:""}
     </div>
@@ -1674,6 +1675,9 @@ async function dlCsv(items,label){
 function dlAction(act,c){
   const g=S.dl.rows.filter(r=>r[1]===c);
   if(act==="csv")return dlCsv(g,c+"-"+(g[0]?.[5]||""));
+  /* dodák vědomě upravený v Cézaru: přestat hlásit „chybí položky“ a nikdy ho znovu neposílat */
+  if(act==="konok"){if(S.dconf!=="konok|"+c){S.dconf="konok|"+c;render();return}
+    S.dconf=null;ordPost({a:"dl_kon_ok",cislo:c}).then(r=>{if(r&&r.ok){S.dl.rows.forEach(x=>{if(x[1]===c)x[22]="OK (upraveno v Cézaru)"});toast(c+": v pořádku, Tukan ji už nehlídá")}else toast("Nepodařilo se uložit")}).catch(()=>toast("Nepodařilo se uložit")).finally(render);return}
   if(act==="Zrušeno"&&S.dconf!=="zrus|"+c){S.dconf="zrus|"+c;render();return}
   if(act==="Zrušeno")dlSet([c],act,`${c} zrušen`);
   if(act==="oprava")dlOprava(c,g);
