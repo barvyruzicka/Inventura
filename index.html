@@ -166,6 +166,7 @@ h1 .logo{width:30px;height:30px;border-radius:6px;background:#fff;flex:none}
 .ofix.on select{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
 .linkbtn{background:none;border:0;padding:0;color:var(--accent);font:inherit;text-decoration:underline;cursor:pointer}
 .warnbox{font-size:14px;padding:9px 11px;border-radius:8px;background:color-mix(in srgb,var(--warn) 16%,var(--surface))}
+.podchips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.podchips .hint{flex-basis:100%}.chip{border:1px solid var(--line,#ccc);background:var(--surface);border-radius:999px;padding:7px 12px;font:inherit;font-weight:600;cursor:pointer}.chip.on{background:var(--accent,#1a73e8);color:#fff;border-color:transparent}
 .okbox{font-size:14px;padding:9px 11px;border-radius:8px;background:color-mix(in srgb,var(--ok,#2e7d32) 14%,var(--surface))}
 .hello{font:700 26px/1.15 var(--f-label);margin:4px 0 0;letter-spacing:.02em}
 #qr{align-self:center;background:#fff;padding:10px;border-radius:8px}
@@ -357,7 +358,7 @@ async function loadCatalog(){
     const res=await apiGet({a:"catalog"});
     if(!res.ok){connFail(res);if(res.err&&res.err!=="key")S.catError=res.err;render();return}
     connOk(); newGen(res.gen);
-    S.alias=res.alias||[]; S.editori=res.editori||[]; S.cenari=res.cenari||[]; store.set("alias",S.alias); store.set("editori",S.editori); store.set("cenari",S.cenari); setCatalog(res.rows); S.catState=res.rows.length?"ok":"empty"; S.catError=null; S.catAt=res.at||""; S.catLocked=!!res.locked; S.admins=res.admins||[]; S.inv=res.inv||null;
+    S.pod=res.pod||store.get("pod",{});store.set("pod",S.pod); S.alias=res.alias||[]; S.editori=res.editori||[]; S.cenari=res.cenari||[]; store.set("alias",S.alias); store.set("editori",S.editori); store.set("cenari",S.cenari); setCatalog(res.rows); S.catState=res.rows.length?"ok":"empty"; S.catError=null; S.catAt=res.at||""; S.catLocked=!!res.locked; S.admins=res.admins||[]; S.inv=res.inv||null;
     store.set("catalog",res.rows.map(r=>r.slice(0,12)));
   }catch(e){connFail();if(!S.catalog.length)S.catState="error"}
   render();
@@ -375,8 +376,18 @@ function searchText(q){
   const out=[]; for(let i=0;i<S.catalog.length&&out.length<SEARCH_MAX;i++){const r=S.catalog[i];if(toks.every(t=>r._n.includes(t)))out.push(i)}
   return out;
 }
-const itemRow=key=>{const i=S.byCislo.get(key);return i==null?null:S.catalog[i]};
-const itemName=key=>{const r=itemRow(key);return r?r[0]:key};
+const itemRow=key=>{const i=S.byCislo.get(String(key).split("#")[0]);return i==null?null:S.catalog[i]};
+const itemName=key=>{const r=itemRow(key),pd=podOf(key);return (r?r[0]:key)+(pd?" – "+podLbl(pd):"")};
+/* Podkarty z Cézaru (hrubosti smirků, velikosti rukavic…) – 18. 12. 2026. Klíč zápisu u takové karty je „číslo#podkarta“.
+   „VŠE“ a „<bez určení>“ jsou souhrnné podkarty z doby před zavedením podkaret – nepočítají se, při inventuře se vynulují. */
+const POD_SKRYT=x=>/^v[sš]e$|bez ur[cč]en/i.test(String(x).trim());
+const baseCis=key=>String(key).split("#")[0];
+const podOf=key=>{const i=String(key).indexOf("#");return i<0?"":String(key).slice(i+1)};
+const podList=cis=>((S.pod||{})[baseCis(cis)]||[]);
+const podChips=cis=>podList(cis).filter(x=>!POD_SKRYT(x[0])).map(x=>x[0]).sort((a,b)=>(parseFloat(a)||1e9)-(parseFloat(b)||1e9)||String(a).localeCompare(String(b),"cs",{numeric:true}));
+const hasPod=cis=>podChips(cis).length>0;
+const podLbl=pd=>/^\d+$/.test(pd)?"P"+pd:pd;
+const podStav=key=>{const x=podList(key).find(y=>y[0]===podOf(key));return x?+x[1]||0:0};
 
 /* ---------- counts: server log + pending entries ---------- */
 const pkey=n=>norm(n||"?").replace(/\s+/g," ");
@@ -441,7 +452,8 @@ function totals(){
   const t=new Map();
   for(const id of allDocIds()){
     const a=areaOf(id), it=itemsOf(id);
-    for(const k in it){const q=+it[k].q||0;if(!q&&!t.has(k))continue;let o=t.get(k);if(!o){o={ALL:0,SKLAD:0,OBCHOD:0,MICHARNA:0};t.set(k,o)}o.ALL+=q;o[a]=(o[a]||0)+q;if(it[k].n)o.n=it[k].n}
+    for(const k in it){const q=+it[k].q||0;if(!q&&!t.has(k))continue;let o=t.get(k);if(!o){o={ALL:0,SKLAD:0,OBCHOD:0,MICHARNA:0};t.set(k,o)}o.ALL+=q;o[a]=(o[a]||0)+q;if(it[k].n)o.n=it[k].n;
+      if(k.includes("#")&&q){const b=baseCis(k);let ob=t.get(b);if(!ob){ob={ALL:0,SKLAD:0,OBCHOD:0,MICHARNA:0};t.set(b,ob)}ob.ALL+=q;ob[a]=(ob[a]||0)+q}}
   }
   return t;
 }
@@ -575,7 +587,7 @@ function onCamCode(code){
     else setCamText(hits.length?"Kód má víc položek – najděte zboží podle názvu":"Kód "+code+" není v seznamu");
     return;
   }
-  if(S.fast&&S.module==="inventura"&&hits.length===1){
+  if(S.fast&&S.module==="inventura"&&hits.length===1&&!hasPod(S.catalog[hits[0]][2])){
     const key=S.catalog[hits[0]][2];
     if(addQ(key,1)){S.current=key;S.choices=S.results=S.notFound=null;setCamText(`+1 · ${itemName(key)} (můj počet ${fmt(myQ(key))})`);render()}
     return;
@@ -613,7 +625,7 @@ function handleCode(raw,{fromScan,fromCam}={}){
   const hits=lookupCode(code);
   if(hits.length===1){
     S.current=S.catalog[hits[0]][2]; S.query="";
-    if(S.fast&&S.module==="inventura"&&fromScan&&!fromCam){addQ(S.current,1);render();focusCode();return}
+    if(S.fast&&S.module==="inventura"&&fromScan&&!fromCam&&!hasPod(S.current)){addQ(S.current,1);render();focusCode();return}
     render(); if(!S.cam)focusQty(); scrollToCard(); return;
   }
   if(hits.length>1){S.choices=hits;S.current=null;render();return}
@@ -706,9 +718,17 @@ function supFromCezar(r){if(!r||!r[6])return null;const z=norm(r[6]);
 function choiceLi(i){const r=S.catalog[i];const t=totals().get(r[2]);return `<button type="button" class="li" data-pick="${esc(r[2])}"><span class="n">${esc(r[0])}</span><span class="q">${t?fmt(t.ALL):"–"}</span><span class="s">${esc(r[2])}${r[1]?" · "+esc(r[1]):""} · Cézar ${fmt(+r[3]||0)}</span></button>`}
 function itemCard(key){
   const r=itemRow(key); const t=totals().get(key)||{ALL:0}; const me=myQ(key); const here=t[S.area]||0;
-  const stav=r?(+r[3]||0):0; const diff=t.ALL-stav; const bd=breakdown(key);
+  const pod=S.module==="inventura"&&hasPod(key), pd=podOf(key);
+  const stav=r?(pd?podStav(key):(+r[3]||0)):0; const diff=t.ALL-stav; const bd=breakdown(key);
   const unk=key.startsWith("?");
-  return `<section class="panel flash" id="card">
+  const tt=totals(), chips=pod?`<div class="podchips"><div class="hint" style="margin-bottom:4px"><b>${pd?"Hrubost / velikost:":"Vyberte hrubost / velikost:"}</b></div>${podChips(key).map(x=>{const k2=baseCis(key)+"#"+x,c=(tt.get(k2)||{}).ALL||0;
+      return `<button type="button" class="chip${x===pd?" on":""}" data-podpick="${esc(k2)}">${esc(podLbl(x))}${c?` <small>(${fmt(c)})</small>`:""}</button>`}).join("")}</div>`:"";
+  if(pod&&!pd)return `<section class="panel flash" id="card">
+    <div><p class="item-name">${esc(r?r[0]:key)}</p><div class="code">${esc(key)}${r&&r[1]?" · EAN "+esc(r[1]):""}</div></div>
+    <div class="stats"><div class="stat"><span>V Cézaru celkem</span><b>${fmt(r?+r[3]||0:0)}</b></div><div class="stat"><span>Spočítáno celkem</span><b>${fmt(t.ALL)}</b></div></div>
+    ${chips}<p class="hint" style="margin:0">Tohle zboží má v Cézaru podkarty – každou hrubost / velikost spočítejte zvlášť.</p>
+    ${S.cam?`<button class="btn" type="button" id="resume">Zrušit a skenovat dál</button>`:""}</section>`;
+  return `<section class="panel flash" id="card">${chips}
     <div><p class="item-name">${esc(r?r[0]:unk?(t.n||"Neznámé zboží"):key)}</p><div class="code">${esc(unk?"kód "+key.slice(1):key)}${r&&r[1]?" · EAN "+esc(r[1]):""}${esc(catInfo(r,false))}</div>${kartaBtn(r)}</div>
     <div class="stats">
       <div class="stat"><span>V Cézaru</span><b>${unk?"–":fmt(stav)}</b></div>
@@ -2205,7 +2225,7 @@ function invStamp(){const v=S.inv;const d=v&&v.startTs?new Date(v.startTs):new D
   return `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}`}
 function viewOverview(){
   const t=totals(); const sum={SKLAD:[0,0],OBCHOD:[0,0],MICHARNA:[0,0]}; let items=0,pcs=0;
-  for(const [k,o] of t){if(o.ALL>0){items++;pcs+=o.ALL}for(const a of AREAS)if(o[a.id]>0){sum[a.id][0]++;sum[a.id][1]+=o[a.id]}}
+  for(const [k,o] of t){if(k.includes("#"))continue;if(o.ALL>0){items++;pcs+=o.ALL}for(const a of AREAS)if(o[a.id]>0){sum[a.id][0]++;sum[a.id][1]+=o[a.id]}}
   const people=new Map(); for(const id of allDocIds()){const nm=docName(id)||"bez jména";const n=Object.values(itemsOf(id)).filter(x=>+x.q>0).length;people.set(nm,(people.get(nm)||0)+n)}
   const rows=overviewRows(), shown=rows.slice(0,200);
   const filt=[["diff","Rozdíly proti Cézaru"],["missing","Nespočítané se stavem"],["counted","Spočítané"]];
@@ -2216,7 +2236,7 @@ function viewOverview(){
     <div class="areabar">${AREAS.map(a=>`<i class="dot" style="background:var(${a.c})"></i><span>${a.label}</span><span class="num">${fmt(sum[a.id][0])} pol. · ${fmt(sum[a.id][1])} ks</span>`).join("")}</div>
     <div class="hint">Počítali: ${ppl.length?ppl.map(([n,c])=>`${esc(n)} (${c})`).join(", "):"zatím nikdo"}</div>
     <button class="btn primary big" type="button" id="csvBtn" ${S.catalog.length?"":"disabled"}>Stáhnout CSV pro import do Cézaru</button>
-    <p class="hint" style="margin:0">Řádky „číslo zboží;množství“ bez záhlaví, pro definici importu „Inventura – import“. Obsahuje spočítané zboží a s nulou i zboží, které Cézar eviduje se stavem, ale nikdo ho nenačetl.</p>
+    <p class="hint" style="margin:0">Řádky „číslo zboží;množství;podkarta“ bez záhlaví, pro definici importu „Inventura – import“. U zboží s podkartami (smirky, rukavice…) je řádek za každou hrubost / velikost. Obsahuje spočítané zboží a s nulou i zboží, které Cézar eviduje se stavem, ale nikdo ho nenačetl.</p>
     <button class="btn" type="button" id="exportBtn" ${S.catalog.length?"":"disabled"}>Stáhnout přehled do Excelu (.xlsx)</button>
   </section>
   <section class="panel"><div class="chips">${filt.map(([k,l])=>`<button type="button" class="chip" data-ovf="${k}" aria-pressed="${S.ovFilter===k}">${l}</button>`).join("")}</div>
@@ -2286,6 +2306,9 @@ function exportXlsx(){
   const diff=[["Název zboží","Číslo zboží","Čárový kód","Stav na skladě","Spočítáno","Rozdíl"]];
   S.catalog.map(r=>{const o=t.get(r[2]);const c=o?o.ALL:0;const s=+r[3]||0;return [r[0],r[2],r[1]||"",s,c,c-s]}).filter(x=>x[5]!==0&&(x[3]>0||x[4]>0)).sort((a,b)=>Math.abs(b[5])-Math.abs(a[5])).forEach(x=>diff.push(x));
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(diff),"Rozdíly");
+  const pods=[["Název zboží","Číslo zboží","Podkarta","Stav v Cézaru","Spočítáno","Rozdíl"]];
+  S.catalog.forEach(r=>{if(!hasPod(r[2]))return;podList(r[2]).forEach(([pd,st])=>{const c=POD_SKRYT(pd)?0:((t.get(r[2]+"#"+pd)||{}).ALL||0);pods.push([r[0],r[2],pd,+st||0,c,c-(+st||0)])})});
+  if(pods.length>1)XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(pods),"Podkarty");
   /* kdo co počítal – po lidech a úsecích (kvůli dohledání při nesrovnalosti) */
   const kdo=[["Kdo","Úsek","Číslo zboží","Název zboží","Spočítáno","Naposledy"]];
   allDocIds().map(id=>({id,nm:docName(id)||"bez jména",a:areaOf(id)})).sort((x,y)=>x.nm.localeCompare(y.nm,"cs")||x.a.localeCompare(y.a)).forEach(d=>{
@@ -2303,10 +2326,17 @@ function exportXlsx(){
 }
 
 function exportCsv(){
+  /* číslo zboží;množství;podkarta – u karet s podkartami za každou podkartu zvlášť (nespočítané = 0, „VŠE“/„<bez určení>“ = 0) */
   const t=totals(); const lines=[];
   S.catalog.forEach(r=>{
     const o=t.get(r[2]); const c=o?Math.round(o.ALL*1000)/1000:0; const s=+r[3]||0;
-    if(c>0||s!==0)lines.push(r[2]+";"+String(c));
+    if(!(c>0||s!==0))return;
+    const pl=podList(r[2]);
+    if(pl.length&&hasPod(r[2])){
+      const seen=new Set();
+      pl.forEach(([pd])=>{seen.add(pd);const q=POD_SKRYT(pd)?0:Math.round(((t.get(r[2]+"#"+pd)||{}).ALL||0)*1000)/1000;lines.push(r[2]+";"+String(q)+";"+pd)});
+      [...t.keys()].filter(k=>k.startsWith(r[2]+"#")&&!seen.has(podOf(k))).forEach(k=>lines.push(r[2]+";"+String(Math.round(t.get(k).ALL*1000)/1000)+";"+podOf(k)));
+    }else lines.push(r[2]+";"+String(c)+";");
   });
   const unk=[...t].filter(([k,o])=>k.startsWith("?")&&o.ALL>0).length;
   const name=`Inventura-Cezar-${invStamp()}.csv`;
@@ -3030,6 +3060,7 @@ document.addEventListener("click",async e=>{
   if(b.dataset.munit){const v=S.omsel.get(b.dataset.munit);if(v){v.unit=v.unit==="bal"?"ks":"bal";render()}return}
   if(b.dataset.mdel){S.omsel.delete(b.dataset.mdel);render();return}
   if(b.dataset.pick){if(b.dataset.go)S.view="scan";pick(b.dataset.pick);if(!S.cam)window.scrollTo(0,0);return}
+  if(b.dataset.podpick){S.current=b.dataset.podpick;render();if(!S.cam)focusQty();return}
   if(b.dataset.step){const q=$("#qty");const v=parseQ(q.value)||0;q.value=fmt(Math.max(0,v+ +b.dataset.step));return}
   if(b.dataset.smtyd){S.smTyd=!S.smTyd;render();return}
   if(b.dataset.smmoje){S.smMoje=!S.smMoje;render();return}
