@@ -388,6 +388,8 @@ const podChips=cis=>podList(cis).filter(x=>!POD_SKRYT(x[0])).map(x=>x[0]).sort((
 const hasPod=cis=>podChips(cis).length>0;
 const podLbl=pd=>/^\d+$/.test(pd)?"P"+pd:pd;
 const podStav=key=>{const x=podList(key).find(y=>y[0]===podOf(key));return x?+x[1]||0:0};
+/* klíč položky dodáku: „číslo“ nebo „číslo#podkarta“ (hrubost smirku, velikost rukavic – 18. 12. 2026) */
+const dkey=y=>y&&y.pod?y.cis+"#"+y.pod:(y?y.cis:"");
 
 /* ---------- counts: server log + pending entries ---------- */
 const pkey=n=>norm(n||"?").replace(/\s+/g," ");
@@ -989,7 +991,7 @@ function skAct(id){
     if(dlDraft().odb){dlPushMany(items);render();window.scrollTo(0,0)}
     else{S.dlPendMany=items;render();toast("Vyberte firmu – zboží se pak na dodací list přidá samo.",4000)}}
 }
-function dlPushMany(items){const d=dlDraft();items.forEach(it=>{const ex=d.items.find(y=>y.cis===it.cis);if(ex)ex.qty+=it.qty;else d.items.push(it)});dlSaveDraft();toast(`Na dodací list přidáno ${items.length} pol.`,3500)}
+function dlPushMany(items){const d=dlDraft();items.forEach(it=>{const ex=d.items.find(y=>dkey(y)===dkey(it));if(ex)ex.qty+=it.qty;else d.items.push(it)});dlSaveDraft();toast(`Na dodací list přidáno ${items.length} pol.`,3500)}
 async function omSave(){
   const fx=S.ofix&&S.ofix!=="*"?S.ofix:"", list=[...S.omsel.entries()];
   for(const [cis,v] of list){const q=parseQ(v.qty);if(isNaN(q)||q<=0){toast("Zadejte počet u každé položky");return}}
@@ -1483,20 +1485,28 @@ function viewDlNew(){
 /* cena z Cézaru (PC-A s DPH) do řádku výsledku hledání */
 const skladTxt=r=>{if(!r)return "";const n=+r[3]||0;return ` · <span class="${n>0?"pos":"neg"}">skladem ${fmt(n)}${r[4]?" "+esc(r[4]):""}</span>`};
 const cenaTxt=r=>r&&r[5]!==""&&r[5]!=null&&+r[5]>0?` · <b style="color:var(--fg)">${esc(fmtKc(r[5]))}</b>`:"";
-function dlLi(i){const r=S.catalog[i];const x=dlDraft().items.find(y=>y.cis===r[2]);
+function dlLi(i){const r=S.catalog[i];const x=dlDraft().items.find(y=>dkey(y)===r[2]);
   return `<button type="button" class="li" data-pick="${esc(r[2])}"><span class="n">${esc(r[0])}</span><span class="q">${x?fmt(x.qty):""}</span><span class="s">${esc(r[2])}${r[1]?" · "+esc(r[1]):""}${skladTxt(r)}${cenaTxt(r)}${x?" · na dodáku":""}</span></button>`}
 function dlCard(key){
   const free=key==="__free__"||key.startsWith("#"), r=free?null:itemRow(key), d=dlDraft();
-  const ex=key.startsWith("#")?d.items[+key.slice(1)]:d.items.find(y=>y.cis===key&&!free);
+  const ex=key.startsWith("#")?d.items[+key.slice(1)]:d.items.find(y=>dkey(y)===key&&!free);
   const rc=r||(ex&&ex.cis?itemRow(ex.cis):null);
-  return `<section class="panel flash" id="card">
+  /* karta s podkartami v Cézaru (smirky, rukavice) – nejdřív vybrat hrubost / velikost */
+  const pod=!free&&hasPod(key), pd=podOf(key), dnm0=r?r[0]+(pd?" – "+podLbl(pd):""):key;
+  const chips=pod?`<div class="podchips"><div class="hint" style="margin-bottom:4px"><b>${pd?"Hrubost / velikost:":"Vyberte hrubost / velikost:"}</b></div>${podChips(key).map(x=>{const k2=baseCis(key)+"#"+x,st=podStav(k2),na=d.items.find(y=>dkey(y)===k2);
+      return `<button type="button" class="chip${x===pd?" on":""}" data-podpick="${esc(k2)}">${esc(podLbl(x))} <small>(${na?"na dodáku "+fmt(na.qty):"skladem "+fmt(st)})</small></button>`}).join("")}</div>`:"";
+  if(pod&&!pd)return `<section class="panel flash" id="card">
+    <div><p class="item-name">${esc(r?r[0]:key)}</p><div class="code">${esc(baseCis(key))}${r&&r[1]?" · EAN "+esc(r[1]):""}${r?esc(catInfo(r,true)):""}</div></div>
+    ${chips}<p class="hint" style="margin:0">Tohle zboží má v Cézaru podkarty – vyberte, kterou hrubost / velikost vydáváte.</p>
+    ${S.cam?`<button class="btn" type="button" id="resume">Zrušit a skenovat dál</button>`:""}</section>`;
+  return `<section class="panel flash" id="card">${chips}
     ${free&&!ex?`<h2>Zboží bez kódu</h2><input type="text" id="ofree" placeholder="Název zboží" aria-label="Název zboží" autocomplete="off"><div id="ofreeHits"></div>`
-      :`<div><p class="item-name">${esc(ex?ex.nm:(r?r[0]:key))}</p><div class="code">${esc(ex?(ex.cis||"bez kódu"):key)}${r&&r[1]?" · EAN "+esc(r[1]):""}${r?esc(catInfo(r,true)):""}</div>${kartaBtn(r)}</div>`}
+      :`<div><p class="item-name">${esc(ex?ex.nm:dnm0)}</p><div class="code">${esc(ex?(ex.cis||"bez kódu"):baseCis(key))}${(ex&&ex.pod||pd)?" · podkarta "+esc(ex&&ex.pod||pd):""}${r&&r[1]?" · EAN "+esc(r[1]):""}${r?esc(catInfo(r,true)):""}</div>${kartaBtn(r)}</div>`}
     ${ex?`<div class="warnbox">Už je na dodacím listu: <b>${fmt(ex.qty)}</b>.${key.startsWith("#")?" Upravte počet nebo cenu.":" Upravte ho, nebo ho přidejte jako nový řádek (např. dražší odstín)."}</div>`:""}
     <form id="dlForm" style="display:flex;flex-direction:column;gap:8px" autocomplete="off">
       <div class="qty"><button type="button" class="btn" data-step="-1" aria-label="Méně">−</button><input type="text" inputmode="decimal" id="qty" value="${ex?fmt(ex.qty):1}" aria-label="Počet" enterkeyhint="done"><button type="button" class="btn" data-step="1" aria-label="Více">+</button></div>
       <input type="text" id="onote" placeholder="Poznámka (odstín, balení…)" aria-label="Poznámka" value="${ex?esc(ex.note||""):""}">
-      ${free&&!ex?"":`<label style="display:flex;flex-direction:column;gap:4px"><span class="hint">Název na dodáku (např. hmotnost namíchané barvy – karta v Cézaru se nemění)</span><input type="text" id="dname" aria-label="Název na dodáku" value="${esc(ex?ex.nm:(r?r[0]:key))}"></label>`}
+      ${free&&!ex?"":`<label style="display:flex;flex-direction:column;gap:4px"><span class="hint">Název na dodáku (např. hmotnost namíchané barvy – karta v Cézaru se nemění)</span><input type="text" id="dname" aria-label="Název na dodáku" value="${esc(ex?ex.nm:dnm0)}"></label>`}
       <label style="display:flex;align-items:center;gap:8px;justify-content:space-between"><span>Cena za ${esc(rc&&rc[4]||"kus")} s DPH${rc&&+rc[5]>0?` <span class="hint">(Cézar ${esc(fmtKc(rc[5]))})</span>`:""}</span><span style="display:flex;gap:6px;align-items:center"><button type="button" class="btn" id="dcenaPlus" title="Přičíst (např. pigment)" aria-label="Přičíst k ceně" style="min-width:44px;padding:6px 10px">+</button><input type="text" id="dcena" inputmode="decimal" autocomplete="off" style="max-width:140px;text-align:right" value="${esc(ex&&ex.cena?cenaIn(ex.cena):(rc&&+rc[5]>0?cenaIn(rc[5]):""))}" placeholder="Kč" aria-label="Cena za kus s DPH"></span></label>
       <div class="hint" id="dcenaSum" style="text-align:right;min-height:1.2em"></div>
       <p class="hint" style="margin:0">Cenu přepište jen když se liší (např. autobarva podle ceny na výrobku) – jinak ji spočítá Cézar.</p>
@@ -1515,14 +1525,16 @@ function dlSubmitItem(){
   const cr=key.startsWith("#")?null:itemRow(key), cAll=cTxt===""?0:Math.round(+cTxt*100)/100;
   /* posílá se jen cena, která se liší od Cézaru (u zboží bez kódu vždy, když je zadaná) */
   const cena=cAll>0&&!(cr&&+cr[5]>0&&cenaEq(cAll,cr[5]))?cAll:0;
-  let ex=key.startsWith("#")?d.items[+key.slice(1)]:(key!=="__free__"&&!S.dlNew?d.items.find(y=>y.cis===key):null);
+  if(key!=="__free__"&&!key.startsWith("#")&&hasPod(key)&&!podOf(key)){toast("Vyberte hrubost / velikost");return}
+  let ex=key.startsWith("#")?d.items[+key.slice(1)]:(key!=="__free__"&&!S.dlNew?d.items.find(y=>dkey(y)===key):null);
   if(ex){ex.qty=q;ex.note=note;if(dnm)ex.nm=dnm;const er=ex.cis?itemRow(ex.cis):null;ex.cena=cAll>0&&!(er&&+er[5]>0&&cenaEq(cAll,er[5]))?cAll:0;toast(`Změněno: ${ex.nm} · ${fmt(q)}`)}
   else{const free=key==="__free__", r=free?null:itemRow(key);
-    const nm=free?($("#ofree").value.trim()):(dnm||(r?r[0]:key)); if(!nm){toast("Napište název zboží");return}
+    const pd=free?"":podOf(key);
+    const nm=free?($("#ofree").value.trim()):(dnm||(r?r[0]+(pd?" – "+podLbl(pd):""):key)); if(!nm){toast("Napište název zboží");return}
     /* kelímek k autobarvě přidává Cézar sám – nezapsat ho omylem podruhé */
     const kel=x=>/kel[ií]mek/i.test(x||""), aut=x=>/autobarva/i.test(x||"");
     if(!free&&((kel(nm)&&d.items.some(y=>aut(y.nm)))||(aut(nm)&&d.items.some(y=>kel(y.nm))))&&!confirm("Kelímek k autobarvě přidá Cézar sám.\nOpravdu přidat?"))return;
-    d.items.push({cis:free?"":key,nm,ean:free?(S.freeEan||""):(r&&r[1]||""),qty:q,note,cena});toast(`Přidáno: ${nm} · ${fmt(q)}`+(cena?` · ${fmtKc(cena)}`:""))}
+    d.items.push(Object.assign({cis:free?"":baseCis(key),nm,ean:free?(S.freeEan||""):(r&&r[1]||""),qty:q,note,cena},pd?{pod:pd}:{}));toast(`Přidáno: ${nm} · ${fmt(q)}`+(cena?` · ${fmtKc(cena)}`:""))}
   dlSaveDraft(); S.freeEan=""; S.current=null; S.query=""; S.resetCode=true; afterSave();
 }
 /* cena na dodáku jde zadat i jako součet: „389+45“ (báze + pigment) → 434 */
@@ -1724,7 +1736,7 @@ async function dlOprava(c,g){
   S.dconf=null;const r=g[0];
   try{const res=await ordPost({a:"dl_set",cisla:[c],stav:"Zrušeno"});
     const dt=new Date(r[2]),iso=dt.getFullYear()+"-"+String(dt.getMonth()+1).padStart(2,"0")+"-"+String(dt.getDate()).padStart(2,"0");
-    S.dd={id:uid(),odb:r[4],odbN:r[5],items:g.map(x=>({cis:x[7]||"",nm:x[8],ean:x[9]||"",qty:x[10],note:x[11]||"",cena:+x[19]||0})),prevzal:r[12]||"",pozn:r[13]||"",datum:iso===todayIso()?"":iso,oprava:c};
+    S.dd={id:uid(),odb:r[4],odbN:r[5],items:g.map(x=>Object.assign({cis:x[7]||"",nm:x[8],ean:x[9]||"",qty:x[10],note:x[11]||"",cena:+x[19]||0},x[21]?{pod:x[21]}:{})),prevzal:r[12]||"",pozn:r[13]||"",datum:iso===todayIso()?"":iso,oprava:c};
     dlSaveDraft();SIG.pts=[];
     S.dl.rows=S.dl.rows.filter(x=>x[1]!==c);S.dsel=null;S.dview="new";S.dstep="items";S.dlDone=null;S.current=null;
     toast(res.vCezaru&&res.vCezaru.length?`${c} zrušen – v Cézaru smažte výdejku ${c}! Opravte položky a nechte znovu podepsat.`:`${c} zrušen – opravte položky a nechte znovu podepsat.`);
@@ -3173,7 +3185,7 @@ document.addEventListener("click",async e=>{
     case "sigClear":SIG.pts=[];sigDraw();break;
     case "dlNext":S.dlDone=null;S.dq="";render();break;
     case "dlAddNew":S.dlNew=true;try{dlSubmitItem()}finally{S.dlNew=false}break;
-    case "dlRemove":{const d=dlDraft(),k=S.current;const i=k.startsWith("#")?+k.slice(1):d.items.findIndex(y=>y.cis===k);if(i>=0){toast("Odebráno: "+d.items[i].nm);d.items.splice(i,1);dlSaveDraft()}S.current=null;afterSave();break}
+    case "dlRemove":{const d=dlDraft(),k=S.current;const i=k.startsWith("#")?+k.slice(1):d.items.findIndex(y=>dkey(y)===k);if(i>=0){toast("Odebráno: "+d.items[i].nm);d.items.splice(i,1);dlSaveDraft()}S.current=null;afterSave();break}
     case "dlDiscard":if(S.dconf!=="discard"){S.dconf="discard";render();break}S.dconf=null;S.dd={id:uid(),odb:null,items:[]};dlSaveDraft();SIG.pts=[];S.current=null;toast("Rozpracovaný dodák zahozen");render();window.scrollTo(0,0);break;
     case "dprintGo":if((S.sigSvg===null&&!S.sigErr)||S.razLoad){toast("Počkejte, načítá se podpis a razítko");break}
       if(IOS){dlPdfShare(S.dprint);break}
